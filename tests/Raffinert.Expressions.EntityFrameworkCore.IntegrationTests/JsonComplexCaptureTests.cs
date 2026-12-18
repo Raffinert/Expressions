@@ -28,6 +28,8 @@ public class JsonComplexCaptureTests(ITestOutputHelper output)
             Customer(4, "B", "B"));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
+        await using var nativeDb = new JsonContext(new DbContextOptionsBuilder<JsonContext>()
+            .UseSqlite(connection).Options);
 
         var details = new Details { City = "A" };
         var otherDetails = new Details { City = "B" };
@@ -41,7 +43,7 @@ public class JsonComplexCaptureTests(ITestOutputHelper output)
         Expression<Func<JsonCustomer, bool>> flat = sameCapture
             ? x => x.Billing == details && x.Shipping == details
             : x => x.Billing == details && x.Shipping == otherDetails;
-        var native = db.Customers.Where(flat).OrderBy(x => x.Id).Select(x => x.Id);
+        var native = nativeDb.Customers.Where(flat).OrderBy(x => x.Id).Select(x => x.Id);
         var direct = db.Customers.Where(both).OrderBy(x => x.Id).Select(x => x.Id);
         var composed = db.Customers.Where(x => nested.Invoke(x)).OrderBy(x => x.Id).Select(x => x.Id);
 

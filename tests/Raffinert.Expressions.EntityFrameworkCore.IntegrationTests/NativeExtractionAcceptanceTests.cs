@@ -26,7 +26,7 @@ public class NativeExtractionAcceptanceTests(ITestOutputHelper output)
 #endif
     }
 
-[Theory]
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
