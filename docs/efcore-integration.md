@@ -16,7 +16,7 @@ dotnet add package Microsoft.EntityFrameworkCore.Sqlite --version 11.0.0
 | --- | --- |
 | EF Core and EF Core Relational on .NET 10 (`net10.0`) | `>= 10.0.11` and `< 11.0.0` (`[10.0.11,11.0.0)`) |
 | EF Core and EF Core Relational on .NET 11 (`net11.0`) | `>= 11.0.0` and `< 12.0.0` (`[11.0.0,12.0.0)`) |
-| Core dependency | `Raffinert.Expressions` 2.0.0 |
+| Core dependency | `Raffinert.Expressions` 2.1.0 |
 | Public namespace | `Raffinert.Expressions` |
 
 EF Core 7, 8, 9 and 12 are outside the adapter's range. EF Core 11 requires .NET 11, so .NET 10 applications stay on EF Core 10 and install a 10.0.11 or later provider instead of the 11.0.0 shown above. Install the appropriate provider for your database. QuerySyntax is optional; Core (`netstandard2.0`) and QuerySyntax (`netstandard2.1`) are independent of EF.

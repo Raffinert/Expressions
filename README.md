@@ -95,6 +95,7 @@ Class-based expressions and inline expressions have the same composition, expans
 ## Compose expressions
 
 - **`And` / `Or` / `Not`:** combine Boolean expressions without changing the originals.
+- **`AndIf` / `OrIf`:** include an operand in a Boolean expression or predicate builder only when the first argument is `true`.
 - **`Invoke`:** reuse conditions, calculations, or projections inside other expressions.
 - **`Then`:** compose one projection with the next.
 - **`PredicateBuilder<T>`:** dynamically build predicates with **balanced `And`/`Or` expression trees by default**, unlike ordinary `And`/`Or` chaining.

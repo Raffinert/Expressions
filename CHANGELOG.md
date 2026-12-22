@@ -1,5 +1,9 @@
 # Changelog
 
+## Raffinert.Expressions 2.1.0
+
+- Added `AndIf` and `OrIf` to Boolean expressions and `PredicateBuilder<T>`. Both methods accept a reusable expression or a lambda and include it only when the first argument is `true`.
+
 ## Raffinert.Expressions.EntityFrameworkCore 2.1.0
 
 - Added EF Core 11 support: the adapter now also targets `net11.0` with EF Core/Relational >= 11.0.0 and < 12.0.0. The `net10.0` target keeps EF Core/Relational >= 10.0.11 and < 11.0.0.

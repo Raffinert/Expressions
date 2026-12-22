@@ -53,6 +53,34 @@ public class PredicateBuilderTests
     }
 
     [Fact]
+    public void ConditionalOperatorsPreserveTheEmptyFallbackAndComposeEnabledOperands()
+    {
+        var builder = PredicateBuilder<int>.Create(defaultWhenEmpty: true);
+        var positive = Expr<int>.Create(value => value > 0);
+        var even = Expr<int>.Create(value => value % 2 == 0);
+
+        Assert.Same(builder, builder.OrIf(false, positive));
+        Assert.Same(builder, builder.AndIf(false, value => value < 0));
+        Assert.True(builder.Build().Invoke(0));
+
+        Assert.Same(builder, builder.AndIf(true, positive));
+        Assert.False(builder.Build().Invoke(-1));
+
+        var result = builder.OrIf(false, value => value == -1)
+            .AndIf(false, even)
+            .OrIf(true, value => value == 0)
+            .Build();
+
+        Assert.True(result.Invoke(1));
+        Assert.True(result.Invoke(0));
+        Assert.False(result.Invoke(-1));
+
+        Assert.Same(builder, builder.AndIf(true, value => value > 0));
+        Assert.False(builder.Build().Invoke(0));
+        Assert.True(result.Invoke(0));
+    }
+
+    [Fact]
     public void FluentMethodsMutateBuilderAndBuildCreatesIndependentSnapshots()
     {
         var builder = PredicateBuilder<int>.Create();
