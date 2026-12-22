@@ -36,6 +36,14 @@ public sealed class PredicateBuilder<T>
         return Append(new LambdaNode(predicate), ExpressionType.AndAlso);
     }
 
+    /// <summary>Appends a short-circuiting AND operand when the condition is true and returns this builder.</summary>
+    public PredicateBuilder<T> AndIf(bool condition, IExpr<T, bool> predicate) =>
+        condition ? And(predicate) : this;
+
+    /// <summary>Appends a short-circuiting AND lambda when the condition is true and returns this builder.</summary>
+    public PredicateBuilder<T> AndIf(bool condition, Expression<Func<T, bool>> predicate) =>
+        condition ? And(predicate) : this;
+
     /// <summary>Appends a short-circuiting OR operand and returns this builder.</summary>
     public PredicateBuilder<T> Or(IExpr<T, bool> predicate)
     {
@@ -49,6 +57,14 @@ public sealed class PredicateBuilder<T>
         if (predicate is null) throw new ArgumentNullException(nameof(predicate));
         return Append(new LambdaNode(predicate), ExpressionType.OrElse);
     }
+
+    /// <summary>Appends a short-circuiting OR operand when the condition is true and returns this builder.</summary>
+    public PredicateBuilder<T> OrIf(bool condition, IExpr<T, bool> predicate) =>
+        condition ? Or(predicate) : this;
+
+    /// <summary>Appends a short-circuiting OR lambda when the condition is true and returns this builder.</summary>
+    public PredicateBuilder<T> OrIf(bool condition, Expression<Func<T, bool>> predicate) =>
+        condition ? Or(predicate) : this;
 
     /// <summary>Negates the entire current expression, materializing the empty fallback if needed.</summary>
     public PredicateBuilder<T> Not()

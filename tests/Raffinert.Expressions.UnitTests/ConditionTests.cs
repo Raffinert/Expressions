@@ -80,6 +80,23 @@ public class ConditionTests
     }
 
     [Fact]
+    public void ConditionalBooleanCompositionIncludesOnlyEnabledOperands()
+    {
+        var positive = Expr<int>.Create(value => value > 0);
+        var even = Expr<int>.Create(value => value % 2 == 0);
+
+        Assert.Same(positive, positive.AndIf(false, even));
+        Assert.Same(positive, positive.AndIf(false, value => value % 2 == 0));
+        Assert.Same(positive, positive.OrIf(false, even));
+        Assert.Same(positive, positive.OrIf(false, value => value % 2 == 0));
+
+        Assert.False(positive.AndIf(true, even).Invoke(1));
+        Assert.False(positive.AndIf(true, value => value % 2 == 0).Invoke(1));
+        Assert.True(positive.OrIf(true, even).Invoke(0));
+        Assert.True(positive.OrIf(true, value => value % 2 == 0).Invoke(0));
+    }
+
+    [Fact]
     public void EnumerableAndQueryableWhereUseCondition()
     {
         var source = new[]

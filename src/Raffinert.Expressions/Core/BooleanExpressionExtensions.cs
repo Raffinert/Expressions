@@ -23,6 +23,16 @@ public static class BooleanExpressionExtensions
         return left.And(Expr<T, bool>.Create(right));
     }
 
+    /// <summary>Combines two expressions using AND when the condition is true; otherwise returns the left expression.</summary>
+    public static Expr<T, bool> AndIf<T>(
+        this IExpr<T, bool> left, bool condition, IExpr<T, bool> right) =>
+        condition ? left.And(right) : AsExpr(left);
+
+    /// <summary>Combines an expression and a lambda using AND when the condition is true; otherwise returns the left expression.</summary>
+    public static Expr<T, bool> AndIf<T>(
+        this IExpr<T, bool> left, bool condition, Expression<Func<T, bool>> right) =>
+        condition ? left.And(right) : AsExpr(left);
+
     /// <summary>Combines two Boolean expressions using short-circuiting OR.</summary>
     public static Expr<T, bool> Or<T>(
         this IExpr<T, bool> left, IExpr<T, bool> right)
@@ -41,6 +51,16 @@ public static class BooleanExpressionExtensions
         return left.Or(Expr<T, bool>.Create(right));
     }
 
+    /// <summary>Combines two expressions using OR when the condition is true; otherwise returns the left expression.</summary>
+    public static Expr<T, bool> OrIf<T>(
+        this IExpr<T, bool> left, bool condition, IExpr<T, bool> right) =>
+        condition ? left.Or(right) : AsExpr(left);
+
+    /// <summary>Combines an expression and a lambda using OR when the condition is true; otherwise returns the left expression.</summary>
+    public static Expr<T, bool> OrIf<T>(
+        this IExpr<T, bool> left, bool condition, Expression<Func<T, bool>> right) =>
+        condition ? left.Or(right) : AsExpr(left);
+
     /// <summary>Negates a Boolean-valued composable expression.</summary>
     public static Expr<T, bool> Not<T>(this IExpr<T, bool> expression)
     {
@@ -48,6 +68,12 @@ public static class BooleanExpressionExtensions
         var lambda = GetComposableExpression(expression);
         return Expr<T, bool>.Create(
             Expression.Lambda<Func<T, bool>>(Expression.Not(lambda.Body), lambda.Parameters));
+    }
+
+    private static Expr<T, bool> AsExpr<T>(IExpr<T, bool> left)
+    {
+        if (left == null) throw new ArgumentNullException(nameof(left));
+        return left as Expr<T, bool> ?? Expr<T, bool>.Create(ExprAdapter.GetExpandedExpression(left));
     }
 
     // Keep native Expr composition lazy: expanding each growing prefix makes dynamic
