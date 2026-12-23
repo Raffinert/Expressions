@@ -27,6 +27,51 @@ public class NativeExtractionAcceptanceTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task IndependentSameNamedCapturesRetainValuesAcrossCacheHits(bool sameFactory, bool embedded)
+    {
+        await using var f = await CreateAsync();
+        foreach (var (lower, upper, expected) in new (int, int, int[])[]
+        {
+            (200, 1500, [1, 3]),
+            (9000, 20000, [2, 4]),
+            (200, 1500, [1, 3])
+        })
+        {
+            // Both factories use the same captured variable name. Calling the same
+            // factory twice also gives the captures the same MemberInfo.
+            var minimum = AtLeast(lower);
+            var maximum = sameFactory ? AtLeast(upper + 1).Not() : AtMost(upper);
+            var range = minimum.And(maximum);
+            var nested = Expr<Row>.Create(x => range.Invoke(x));
+            var outer = Expr<Row>.Create(x => nested.Invoke(x));
+            var query = embedded
+                ? f.Db.Orders.Where(x => outer.Invoke(x))
+                : f.Db.Orders.Where(outer);
+
+            Assert.Equal(expected, await query.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync());
+
+            var command = f.Commands.Executed.Last();
+            Assert.Equal(2, command.Names.Length);
+            Assert.Equal(2, command.Names.Distinct().Count());
+            Assert.Equal(new[] { lower, sameFactory ? upper + 1 : upper }.Order().ToArray(),
+                command.Values.Cast<int>().Order().ToArray());
+            Assert.Equal(f.Commands.Executed[0].Sql, command.Sql);
+        }
+
+        Assert.Equal(3, f.Commands.Executed.Count);
+        Assert.Equal(1, f.QueryCompilations);
+    }
+
+    private static Expr<Row, bool> AtLeast(int amount) => Expr<Row>.Create(x => x.TotalCents >= amount);
+
+    private static Expr<Row, bool> AtMost(int amount) => Expr<Row>.Create(x => x.TotalCents <= amount);
+
+
+    [Theory]
     [InlineData("computed-parameter")]
     [InlineData("computed-constant")]
     [InlineData("decimal")]
