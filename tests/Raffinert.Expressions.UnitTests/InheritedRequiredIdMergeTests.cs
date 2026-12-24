@@ -38,7 +38,7 @@ public class InheritedRequiredIdMergeTests
     }
 
     [Fact]
-    public void AdaptResultThenMergeBindingsHonorsOtherInheritedIdConflictPolicies()
+    public void AdaptResultThenMergeBindingsUsesFirstInheritedRequiredIdBinding()
     {
         var summary = Expr<Document>.Create(document => new SummaryDto
         {
@@ -66,9 +66,48 @@ public class InheritedRequiredIdMergeTests
 
         var body = Assert.IsType<MemberInitExpression>(useFirst.GetExpandedExpression().Body);
         Assert.Single(body.Bindings, binding => binding.Member.Name == nameof(SummaryDto.Id));
+    }
+
+    [Fact]
+    public void AdaptResultThenMergeBindingsThrowsForInheritedRequiredIdConflict()
+    {
+        var summary = Expr<Document>.Create(document => new SummaryDto { Id = document.Id })
+            .AdaptResult<DetailDto>();
+        var extension = Expr<Document>.Create(document => new DetailDto { Id = document.Id + 100 });
 
         Assert.Throws<InvalidOperationException>(() =>
             summary.MergeBindings(extension, BindingConflictBehavior.Throw));
+    }
+
+    [Fact]
+    public void MergeBindingsKeepsDistinctHiddenMembersWithSameName()
+    {
+        var parameter = Expression.Parameter(typeof(int), "id");
+        var baseId = typeof(HiddenBaseDto).GetProperty(nameof(HiddenBaseDto.Id))!;
+        var baseBody = Expression.MemberInit(
+            Expression.New(typeof(HiddenDetailDto)),
+            Expression.Bind(baseId, parameter));
+
+        var first = Expr<int>.Create(Expression.Lambda<Func<int, HiddenDetailDto>>(baseBody, parameter));
+        var second = Expr<int>.Create(id => new HiddenDetailDto { Id = id + 100 });
+        var merged = first.MergeBindings(second, BindingConflictBehavior.Throw);
+
+        var result = merged.Invoke(7);
+        Assert.Equal(7, ((HiddenBaseDto)result).Id);
+        Assert.Equal(107, result.Id);
+
+        var body = Assert.IsType<MemberInitExpression>(merged.GetExpandedExpression().Body);
+        Assert.Equal(2, body.Bindings.Count);
+    }
+
+    public class HiddenBaseDto
+    {
+        public int Id { get; set; }
+    }
+
+    public sealed class HiddenDetailDto : HiddenBaseDto
+    {
+        public new int Id { get; set; }
     }
 
     public sealed class Document

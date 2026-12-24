@@ -29,7 +29,7 @@ internal static class ProjectionBindingMerger
         EnsureCompatibleConstruction(firstShape.Creation, secondShape.Creation);
 
         var ordered = new List<MemberInfo>(firstShape.Order);
-        var expressions = new Dictionary<MemberInfo, Expression>();
+        var expressions = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
         foreach (var member in firstShape.Order)
         {
             expressions.Add(member, firstShape.Assignments[member]);
@@ -68,7 +68,7 @@ internal static class ProjectionBindingMerger
     {
         if (body is MemberInitExpression memberInit)
         {
-            var assignments = new Dictionary<MemberInfo, Expression>();
+            var assignments = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
             var order = new List<MemberInfo>();
             foreach (var binding in memberInit.Bindings)
             {
@@ -122,7 +122,7 @@ internal static class ProjectionBindingMerger
         }
 
         var reference = trueShape ?? falseShape!;
-        var assignments = new Dictionary<MemberInfo, Expression>();
+        var assignments = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
         foreach (var member in reference.Order)
         {
             var memberType = GetMemberType(member);
@@ -186,6 +186,24 @@ internal static class ProjectionBindingMerger
 
     private static bool IsNullOrDefault(Expression expression) =>
         expression is DefaultExpression || expression is ConstantExpression { Value: null };
+
+    // Reflection can return different MemberInfo instances for the same inherited
+    // member depending on ReflectedType. Identify the actual declaration instead,
+    // retaining the declaring type to distinguish constructed generic types.
+    private sealed class MemberIdentityComparer : IEqualityComparer<MemberInfo>
+    {
+        public static readonly MemberIdentityComparer Instance = new();
+
+        public bool Equals(MemberInfo? x, MemberInfo? y) =>
+            ReferenceEquals(x, y) ||
+            (x != null && y != null &&
+             x.DeclaringType == y.DeclaringType &&
+             x.Module.Equals(y.Module) &&
+             x.MetadataToken == y.MetadataToken);
+
+        public int GetHashCode(MemberInfo member) =>
+            (member.DeclaringType, member.Module, member.MetadataToken).GetHashCode();
+    }
 
     private sealed class ProjectionShape(
         NewExpression creation,
