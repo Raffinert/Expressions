@@ -17,6 +17,18 @@ await db.Database.EnsureCreatedAsync();
 db.Rows.AddRange(new SmokeRow { Id = 1, Value = 200 }, new SmokeRow { Id = 2, Value = 20000 });
 await db.SaveChangesAsync();
 
+// The smoke project references only the EF adapter. This new Core API must
+// be available transitively from the freshly packed adapter.
+var summary = Expr<SmokeRow>.Create(row => new SmokeSummaryRow { Id = row.Id });
+var detail = summary.Extend(row => new SmokeDetailRow
+{
+    Id = row.Id + 100,
+    IsHighValue = row.Value > 1000
+});
+var details = await db.Rows.Select(detail).OrderBy(row => row.Id).ToArrayAsync();
+Check(details.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, true) }),
+    "Extend available through the adapter's Core dependency");
+
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);
 var plainQuery =
@@ -190,6 +202,16 @@ public sealed class SmokeRow
     public int Id { get; set; }
     public int Value { get; set; }
     public string Name { get; set; } = "";
+}
+
+public class SmokeSummaryRow
+{
+    public required int Id { get; set; }
+}
+
+public sealed class SmokeDetailRow : SmokeSummaryRow
+{
+    public bool IsHighValue { get; set; }
 }
 
 public sealed class SmokeCommands : DbCommandInterceptor
