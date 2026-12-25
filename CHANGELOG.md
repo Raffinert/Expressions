@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed `MergeBindings` conflict detection for inherited members with different reflected types. Distinct hidden members retain independent bindings.
+- Added `Extend` for composing base and derived DTO member-initializer projections without an intermediate structural result adaptation.
+
 ## Raffinert.Expressions 2.1.0
 
 - Added `AndIf` and `OrIf` to Boolean expressions and `PredicateBuilder<T>`. Both methods accept a reusable expression or a lambda and include it only when the first argument is `true`.

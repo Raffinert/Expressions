@@ -55,6 +55,28 @@ var rows = await db.Orders.Select(export).ToListAsync();
 
 When `includeAmounts` is false, the final expanded initializer has **no `Total` member assignment**. It is not a SQL ternary, not a `null` assignment, and not a claim that a non-existent `Splice.Select` API exists. `MergeBindings` combines compatible initializer assignments; duplicate destination members use `BindingConflictBehavior.UseLast` by default (`UseFirst`/`Throw` are options).
 
+## Extending inherited DTO projections
+
+For versions exposing `Extend` and a `DocumentDetailDto : DocumentSummaryDto` with parameterless constructors:
+
+```csharp
+var summary = Expr<Document>.Create(d => new DocumentSummaryDto
+{
+    Id = d.Id,
+    Name = d.Name
+});
+
+var detail = summary.Extend(d => new DocumentDetailDto
+{
+    Id = d.Id, // Restate an inherited required member if necessary.
+    Description = d.Description
+});
+
+var docs = await db.Documents.Select(detail).ToListAsync();
+```
+
+`Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead.
+
 ## Adapting compatible structures
 
 ```csharp

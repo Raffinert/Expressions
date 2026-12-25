@@ -37,6 +37,29 @@ public static class MemberInitializationExtensions
         return expression.MergeBindings(Expr<TSource, TResult>.Create(other), conflictBehavior);
     }
 
+    /// <summary>Extends a base projection with a projection constructing a derived result, with later bindings taking precedence by default.</summary>
+    /// <remarks>Both projections must use supported parameterless member-initializer shapes. Inherited members are reused directly rather than rebound by name.</remarks>
+    public static Expr<TSource, TDerived> Extend<TSource, TResult, TDerived>(
+        this IExpr<TSource, TResult> expression, IExpr<TSource, TDerived> extension,
+        BindingConflictBehavior conflictBehavior = BindingConflictBehavior.UseLast)
+        where TDerived : TResult
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (extension == null) throw new ArgumentNullException(nameof(extension));
+        return ProjectionBindingMerger.Extend(expression, extension, conflictBehavior);
+    }
+
+    /// <summary>Extends a base projection with a derived member initializer from a lambda.</summary>
+    public static Expr<TSource, TDerived> Extend<TSource, TResult, TDerived>(
+        this IExpr<TSource, TResult> expression, Expression<Func<TSource, TDerived>> extension,
+        BindingConflictBehavior conflictBehavior = BindingConflictBehavior.UseLast)
+        where TDerived : TResult
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (extension == null) throw new ArgumentNullException(nameof(extension));
+        return expression.Extend(Expr<TSource, TDerived>.Create(extension), conflictBehavior);
+    }
+
     /// <summary>Builds a cached update expression for an existing reference-type result.</summary>
     public static Expression<Action<TSource, TResult>> GetMapToExistingExpression<TSource, TResult>(
         this IExpr<TSource, TResult> expression) where TResult : class

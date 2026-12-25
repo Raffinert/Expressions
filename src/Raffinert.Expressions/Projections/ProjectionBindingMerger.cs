@@ -8,7 +8,21 @@ internal static class ProjectionBindingMerger
     public static Expr<TIn, TOut> Merge<TIn, TOut>(
         IExpr<TIn, TOut> first,
         IExpr<TIn, TOut> second,
+        BindingConflictBehavior conflictBehavior) =>
+        MergeCore(first, second, conflictBehavior, extendResult: false);
+
+    public static Expr<TIn, TDerived> Extend<TIn, TBase, TDerived>(
+        IExpr<TIn, TBase> first,
+        IExpr<TIn, TDerived> second,
         BindingConflictBehavior conflictBehavior)
+        where TDerived : TBase =>
+        MergeCore(first, second, conflictBehavior, extendResult: true);
+
+    private static Expr<TIn, TOut> MergeCore<TIn, TBase, TOut>(
+        IExpr<TIn, TBase> first,
+        IExpr<TIn, TOut> second,
+        BindingConflictBehavior conflictBehavior,
+        bool extendResult)
     {
         if (conflictBehavior != BindingConflictBehavior.UseLast &&
             conflictBehavior != BindingConflictBehavior.UseFirst &&
@@ -26,7 +40,10 @@ internal static class ProjectionBindingMerger
 
         var firstShape = ExtractShape(firstExpression.Body, "first");
         var secondShape = ExtractShape(secondBody, "second");
-        EnsureCompatibleConstruction(firstShape.Creation, secondShape.Creation);
+        if (extendResult)
+            EnsureExtensionConstruction(firstShape.Creation, secondShape.Creation);
+        else
+            EnsureCompatibleConstruction(firstShape.Creation, secondShape.Creation);
 
         var ordered = new List<MemberInfo>(firstShape.Order);
         var expressions = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
@@ -59,7 +76,7 @@ internal static class ProjectionBindingMerger
 
         var bindings = ordered.ConvertAll(MemberBinding (member) =>
             Expression.Bind(member, expressions[member]));
-        var body = Expression.MemberInit(firstShape.Creation, bindings);
+        var body = Expression.MemberInit(extendResult ? secondShape.Creation : firstShape.Creation, bindings);
         return Expr<TIn, TOut>.Create(
             Expression.Lambda<Func<TIn, TOut>>(body, firstExpression.Parameters));
     }
@@ -171,6 +188,21 @@ internal static class ProjectionBindingMerger
         {
             throw new NotSupportedException(
                 "MergeBindings currently requires member initializers with a parameterless destination constructor.");
+        }
+    }
+
+    private static void EnsureExtensionConstruction(NewExpression first, NewExpression second)
+    {
+        if (!first.Type.IsAssignableFrom(second.Type))
+        {
+            throw new InvalidOperationException(
+                "Extend requires the extension's constructed type to inherit from or match the base projection's constructed type.");
+        }
+
+        if (first.Arguments.Count != 0 || second.Arguments.Count != 0)
+        {
+            throw new NotSupportedException(
+                "Extend currently requires member initializers with parameterless destination constructors.");
         }
     }
 
