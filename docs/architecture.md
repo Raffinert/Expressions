@@ -43,6 +43,8 @@ Because all semantic wrappers implement the same internal contract, nested expan
 
 ## Projection transformations
 
+The public static `ProjectionExpressions` API transforms native typed lambda expressions directly. `Expr` and `IExpr` operations expand their input wrappers first, then invoke the same structural adaptation and binding merge implementation and wrap the result. The native API does not allocate temporary `Expr` instances, expand invocation markers, or compile delegates; inputs must already be suitable for structural transformation and provider translation.
+
 `MergeBindings` normalizes member initializers and supported conditional branches into member-keyed assignments. Constructors must be compatible and parameterless. Conflicts follow the selected policy. Member identity uses the declaring type, module and metadata token, not the reflected type or name alone; inherited members compare equal while hidden members remain distinct.
 
 `Extend` shares the binding merge pipeline but selects the extension's derived construction and preserves the original inherited member identities. It requires the actual constructed extension type to inherit from or match the base projection's constructed type, and both shapes must have parameterless construction. It avoids the intermediate tree and member-name resolution of `AdaptResult().MergeBindings()`; the resulting query is an ordinary member initializer. Conflict and supported conditional-branch semantics match `MergeBindings`.

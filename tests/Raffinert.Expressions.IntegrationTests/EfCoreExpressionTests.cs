@@ -213,11 +213,12 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
     [Fact]
     public async Task ExtendedProjectionTranslatesLikeAdaptedAndMergedProjection()
     {
-        var summary = Expr<DbProduct>.Create(product => new ProductSummaryRow
+        Expression<Func<DbProduct, ProductSummaryRow>> nativeSummary = product => new ProductSummaryRow
         {
             Id = product.Id,
             Name = product.Name
-        });
+        };
+        var summary = Expr<DbProduct>.Create(nativeSummary);
         Expression<Func<DbProduct, ProductDetailRow>> extension = product => new ProductDetailRow
         {
             Id = product.Id + 100,
@@ -228,12 +229,18 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
         var adapted = summary.AdaptResult<ProductDetailRow>().MergeBindings(extension);
         var directQuery = _db.Products.Select(extended).OrderBy(row => row.Name);
         var baselineQuery = _db.Products.Select(adapted).OrderBy(row => row.Name);
+        var raw = ProjectionExpressions.Extend(nativeSummary, extension);
+        var rawQuery = _db.Products.Select(raw).OrderBy(row => row.Name);
 
         var sql = directQuery.ToQueryString();
         var actual = await directQuery.ToArrayAsync();
         var expected = await baselineQuery.ToArrayAsync();
+        var rawRows = await rawQuery.ToArrayAsync();
 
         Assert.Equal(baselineQuery.ToQueryString(), sql);
+        Assert.Equal(sql, rawQuery.ToQueryString());
+        Assert.Equal(actual.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            rawRows.Select(row => (row.Id, row.Name, row.IsExpensive)));
         Assert.Contains("\"p\".\"PriceCents\" > 1000", sql);
         Assert.DoesNotContain("CategoryId", sql);
         Assert.Equal(expected.Select(row => (row.Id, row.Name, row.IsExpensive)),
