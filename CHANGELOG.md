@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Raffinert.Expressions 2.2.0
 
 - Fixed `MergeBindings` conflict detection for inherited members with different reflected types. Distinct hidden members retain independent bindings.
 - Added `Extend` for composing base and derived DTO member-initializer projections without an intermediate structural result adaptation.
