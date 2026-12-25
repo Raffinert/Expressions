@@ -19,7 +19,10 @@ public static class MemberInitializationExtensions
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
         if (other == null) throw new ArgumentNullException(nameof(other));
-        return ProjectionBindingMerger.Merge(expression, other, conflictBehavior);
+        return Expr<TSource, TResult>.Create(ExpressionTransforms.MergeBindings(
+            ExprAdapter.GetExpandedExpression(expression),
+            ExprAdapter.GetExpandedExpression(other),
+            conflictBehavior));
     }
 
     /// <summary>Merges member-initializer bindings from a lambda, with later bindings taking precedence.</summary>
@@ -46,7 +49,10 @@ public static class MemberInitializationExtensions
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
         if (extension == null) throw new ArgumentNullException(nameof(extension));
-        return ProjectionBindingMerger.Extend(expression, extension, conflictBehavior);
+        return Expr<TSource, TDerived>.Create(ExpressionTransforms.Extend(
+            ExprAdapter.GetExpandedExpression(expression),
+            ExprAdapter.GetExpandedExpression(extension),
+            conflictBehavior));
     }
 
     /// <summary>Extends a base projection with a derived member initializer from a lambda.</summary>

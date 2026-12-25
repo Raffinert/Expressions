@@ -1,6 +1,6 @@
 # EF Core integration boundaries
 
-For the documented adapter 2.1.1, the optional adapter targets .NET 10 with EF Core/Relational `[10.0.11,11.0.0)` and .NET 11 with EF Core/Relational `[11.0.0,12.0.0)` (adapter 2.0.0 supports only EF Core 10). Core 2.2.0 or later is transitive; QuerySyntax is **not** required for the EF adapter.
+For the documented adapter 2.1.2, the optional adapter targets .NET 10 with EF Core/Relational `[10.0.11,11.0.0)` and .NET 11 with EF Core/Relational `[11.0.0,12.0.0)` (adapter 2.0.0 supports only EF Core 10). Core 2.3.0 or later is transitive; QuerySyntax is **not** required for the EF adapter.
 
 ## Direct wrappers versus ordinary lambdas
 

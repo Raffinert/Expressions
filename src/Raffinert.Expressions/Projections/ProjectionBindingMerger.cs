@@ -5,22 +5,22 @@ namespace Raffinert.Expressions;
 
 internal static class ProjectionBindingMerger
 {
-    public static Expr<TIn, TOut> Merge<TIn, TOut>(
-        IExpr<TIn, TOut> first,
-        IExpr<TIn, TOut> second,
+    public static Expression<Func<TIn, TOut>> Merge<TIn, TOut>(
+        Expression<Func<TIn, TOut>> first,
+        Expression<Func<TIn, TOut>> second,
         BindingConflictBehavior conflictBehavior) =>
         MergeCore(first, second, conflictBehavior, extendResult: false);
 
-    public static Expr<TIn, TDerived> Extend<TIn, TBase, TDerived>(
-        IExpr<TIn, TBase> first,
-        IExpr<TIn, TDerived> second,
+    public static Expression<Func<TIn, TDerived>> Extend<TIn, TBase, TDerived>(
+        Expression<Func<TIn, TBase>> first,
+        Expression<Func<TIn, TDerived>> second,
         BindingConflictBehavior conflictBehavior)
         where TDerived : TBase =>
         MergeCore(first, second, conflictBehavior, extendResult: true);
 
-    private static Expr<TIn, TOut> MergeCore<TIn, TBase, TOut>(
-        IExpr<TIn, TBase> first,
-        IExpr<TIn, TOut> second,
+    private static Expression<Func<TIn, TOut>> MergeCore<TIn, TBase, TOut>(
+        Expression<Func<TIn, TBase>> firstExpression,
+        Expression<Func<TIn, TOut>> secondExpression,
         BindingConflictBehavior conflictBehavior,
         bool extendResult)
     {
@@ -31,8 +31,6 @@ internal static class ProjectionBindingMerger
             throw new ArgumentOutOfRangeException(nameof(conflictBehavior));
         }
 
-        var firstExpression = ExprAdapter.GetExpandedExpression(first);
-        var secondExpression = ExprAdapter.GetExpandedExpression(second);
         var secondBody = new ReplaceExpressionVisitor(
                 secondExpression.Parameters[0],
                 firstExpression.Parameters[0])
@@ -77,8 +75,7 @@ internal static class ProjectionBindingMerger
         var bindings = ordered.ConvertAll(MemberBinding (member) =>
             Expression.Bind(member, expressions[member]));
         var body = Expression.MemberInit(extendResult ? secondShape.Creation : firstShape.Creation, bindings);
-        return Expr<TIn, TOut>.Create(
-            Expression.Lambda<Func<TIn, TOut>>(body, firstExpression.Parameters));
+        return Expression.Lambda<Func<TIn, TOut>>(body, firstExpression.Parameters);
     }
 
     private static ProjectionShape ExtractShape(Expression body, string side)

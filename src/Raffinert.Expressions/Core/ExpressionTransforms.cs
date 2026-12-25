@@ -1,0 +1,55 @@
+using System.Linq.Expressions;
+
+namespace Raffinert.Expressions;
+
+/// <summary>Structural transformations for ordinary, strongly typed LINQ expression trees.</summary>
+/// <remarks>
+/// These methods take and return native expression trees without creating an Expr wrapper,
+/// expanding Raffinert invocation markers, or compiling delegates. Supply already-expanded
+/// inputs when composing expressions that contain such markers.
+/// The shape requirements and binding-conflict semantics are the same as the corresponding Expr operations.
+/// </remarks>
+public static class ExpressionTransforms
+{
+    /// <summary>Rebinds source-member access to a compatible source type.</summary>
+    public static Expression<Func<TNewSource, TResult>> AdaptSource<TSource, TResult, TNewSource>(
+        Expression<Func<TSource, TResult>> expression) =>
+        StructuralExpressionAdapter.AdaptSource<TSource, TResult, TNewSource>(expression);
+
+    /// <summary>Rebinds a supported member initializer to a compatible result type.</summary>
+    public static Expression<Func<TSource, TNewResult>> AdaptResult<TSource, TResult, TNewResult>(
+        Expression<Func<TSource, TResult>> expression) =>
+        StructuralExpressionAdapter.AdaptResult<TSource, TResult, TNewResult>(expression);
+
+    /// <summary>Rebinds both source-member access and result construction to compatible types.</summary>
+    public static Expression<Func<TNewSource, TNewResult>> Adapt<TSource, TResult, TNewSource, TNewResult>(
+        Expression<Func<TSource, TResult>> expression) =>
+        StructuralExpressionAdapter.Adapt<TSource, TResult, TNewSource, TNewResult>(expression);
+
+    /// <summary>Merges compatible member initializers, with later bindings taking precedence by default.</summary>
+    public static Expression<Func<TSource, TResult>> MergeBindings<TSource, TResult>(
+        Expression<Func<TSource, TResult>> first,
+        Expression<Func<TSource, TResult>> second,
+        BindingConflictBehavior conflictBehavior = BindingConflictBehavior.UseLast)
+    {
+        if (first == null) throw new ArgumentNullException(nameof(first));
+        if (second == null) throw new ArgumentNullException(nameof(second));
+        return ProjectionBindingMerger.Merge(first, second, conflictBehavior);
+    }
+
+    /// <summary>Extends a base projection with a derived member initializer.</summary>
+    /// <remarks>
+    /// Both projections must use supported parameterless member-initializer shapes.
+    /// Inherited members are reused directly; later bindings take precedence by default.
+    /// </remarks>
+    public static Expression<Func<TSource, TDerived>> Extend<TSource, TBase, TDerived>(
+        Expression<Func<TSource, TBase>> baseProjection,
+        Expression<Func<TSource, TDerived>> extension,
+        BindingConflictBehavior conflictBehavior = BindingConflictBehavior.UseLast)
+        where TDerived : TBase
+    {
+        if (baseProjection == null) throw new ArgumentNullException(nameof(baseProjection));
+        if (extension == null) throw new ArgumentNullException(nameof(extension));
+        return ProjectionBindingMerger.Extend(baseProjection, extension, conflictBehavior);
+    }
+}

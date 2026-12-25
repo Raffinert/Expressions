@@ -29,6 +29,16 @@ var details = await db.Rows.Select(detail).OrderBy(row => row.Id).ToArrayAsync()
 Check(details.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, true) }),
     "Extend available through the adapter's Core dependency");
 
+Expression<Func<SmokeRow, SmokeSummaryRow>> nativeSummary = row => new SmokeSummaryRow { Id = row.Id };
+var nativeDetail = ExpressionTransforms.Extend(nativeSummary, row => new SmokeDetailRow
+{
+    Id = row.Id + 100,
+    IsHighValue = row.Value > 1000
+});
+var nativeDetails = await db.Rows.Select(nativeDetail).OrderBy(row => row.Id).ToArrayAsync();
+Check(nativeDetails.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, true) }),
+    "native projection API available through the adapter's Core dependency");
+
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);
 var plainQuery =

@@ -77,6 +77,28 @@ var docs = await db.Documents.Select(detail).ToListAsync();
 
 `Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead.
 
+## Native expression interoperability
+
+On Core 2.3.0 or later, when an application already stores ordinary typed expression trees, preserve that design:
+
+```csharp
+Expression<Func<Document, DocumentSummaryDto>> summary = d => new DocumentSummaryDto
+{
+    Id = d.Id,
+    Name = d.Name
+};
+
+var detail = ExpressionTransforms.Extend(summary, d => new DocumentDetailDto
+{
+    Id = d.Id,
+    Description = d.Description
+});
+
+var docs = await db.Documents.Select(detail).ToListAsync();
+```
+
+Use the static methods `ExpressionTransforms.MergeBindings(first, second)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)` for the corresponding transformations. These are not extension methods, and do not expand marker calls or compile delegates. Supply expanded inputs if they contain Raffinert markers.
+
 ## Adapting compatible structures
 
 ```csharp

@@ -140,6 +140,31 @@ var rows = await db.Documents.Select(detail).ToListAsync();
 
 `Extend` constructs the derived DTO directly using the existing base member bindings. Both projections need supported parameterless member-initializer shapes. Repeated bindings use `BindingConflictBehavior.UseLast` by default; `UseFirst` and `Throw` are also available. Use `AdaptResult` instead when rebinding to unrelated, structurally compatible destination types.
 
+## Transform native expression trees
+
+Already using `Expression<Func<TSource, TResult>>` in your application? Core 2.3.0 exposes the same structural transformations through the static `ExpressionTransforms` class, without requiring an `Expr` wrapper:
+
+```csharp
+using System.Linq.Expressions;
+using Raffinert.Expressions;
+
+Expression<Func<Document, DocumentSummaryDto>> summary = document => new DocumentSummaryDto
+{
+    Id = document.Id,
+    Name = document.Name
+};
+
+var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetailDto
+{
+    Id = document.Id,
+    Description = document.Description
+});
+
+var rows = await db.Documents.Select(detail).ToListAsync();
+```
+
+`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
+
 ## Reuse expressions in nested collections
 
 The same line condition can filter parent orders and the projected child collection:
