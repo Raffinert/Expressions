@@ -142,7 +142,7 @@ var rows = await db.Documents.Select(detail).ToListAsync();
 
 ## Transform native expression trees
 
-Already using `Expression<Func<TSource, TResult>>` in your application? Core 2.3.0 exposes the same structural transformations through the static `ProjectionExpressions` class, without requiring an `Expr` wrapper:
+Already using `Expression<Func<TSource, TResult>>` in your application? Core 2.3.0 exposes the same structural transformations through the static `ExpressionTransforms` class, without requiring an `Expr` wrapper:
 
 ```csharp
 using System.Linq.Expressions;
@@ -154,7 +154,7 @@ Expression<Func<Document, DocumentSummaryDto>> summary = document => new Documen
     Name = document.Name
 };
 
-var detail = ProjectionExpressions.Extend(summary, document => new DocumentDetailDto
+var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetailDto
 {
     Id = document.Id,
     Description = document.Description
@@ -163,7 +163,7 @@ var detail = ProjectionExpressions.Extend(summary, document => new DocumentDetai
 var rows = await db.Documents.Select(detail).ToListAsync();
 ```
 
-`ProjectionExpressions` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
+`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
 
 ## Reuse expressions in nested collections
 

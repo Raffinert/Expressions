@@ -118,7 +118,7 @@ public abstract class Expr<TSource, TResult> :
     /// </exception>
     public Expr<TNewSource, TResult> AdaptSource<TNewSource>()
     {
-        var expression = ProjectionExpressions.AdaptSource<TSource, TResult, TNewSource>(
+        var expression = ExpressionTransforms.AdaptSource<TSource, TResult, TNewSource>(
             GetExpandedExpression());
         return Expr<TNewSource, TResult>.Create(expression);
     }
@@ -134,7 +134,7 @@ public abstract class Expr<TSource, TResult> :
     /// </exception>
     public Expr<TSource, TNewResult> AdaptResult<TNewResult>()
     {
-        var expression = ProjectionExpressions.AdaptResult<TSource, TResult, TNewResult>(
+        var expression = ExpressionTransforms.AdaptResult<TSource, TResult, TNewResult>(
             GetExpandedExpression());
         return Expr<TSource, TNewResult>.Create(expression);
     }
@@ -151,7 +151,7 @@ public abstract class Expr<TSource, TResult> :
     /// </exception>
     public Expr<TNewSource, TNewResult> Adapt<TNewSource, TNewResult>()
     {
-        var expression = ProjectionExpressions.Adapt<TSource, TResult, TNewSource, TNewResult>(
+        var expression = ExpressionTransforms.Adapt<TSource, TResult, TNewSource, TNewResult>(
             GetExpandedExpression());
         return Expr<TNewSource, TNewResult>.Create(expression);
     }

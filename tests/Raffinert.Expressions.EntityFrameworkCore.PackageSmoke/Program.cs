@@ -30,7 +30,7 @@ Check(details.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (10
     "Extend available through the adapter's Core dependency");
 
 Expression<Func<SmokeRow, SmokeSummaryRow>> nativeSummary = row => new SmokeSummaryRow { Id = row.Id };
-var nativeDetail = ProjectionExpressions.Extend(nativeSummary, row => new SmokeDetailRow
+var nativeDetail = ExpressionTransforms.Extend(nativeSummary, row => new SmokeDetailRow
 {
     Id = row.Id + 100,
     IsHighValue = row.Value > 1000

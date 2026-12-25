@@ -229,7 +229,7 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
         var adapted = summary.AdaptResult<ProductDetailRow>().MergeBindings(extension);
         var directQuery = _db.Products.Select(extended).OrderBy(row => row.Name);
         var baselineQuery = _db.Products.Select(adapted).OrderBy(row => row.Name);
-        var raw = ProjectionExpressions.Extend(nativeSummary, extension);
+        var raw = ExpressionTransforms.Extend(nativeSummary, extension);
         var rawQuery = _db.Products.Select(raw).OrderBy(row => row.Name);
 
         var sql = directQuery.ToQueryString();

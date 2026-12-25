@@ -2,7 +2,7 @@
 
 ## Raffinert.Expressions 2.3.0
 
-- Added the public static `ProjectionExpressions` API for structural source/result adaptation, binding merges and derived DTO extension of native `Expression<Func<...>>` trees, without creating an `Expr` wrapper.
+- Added the public static `ExpressionTransforms` API for structural source/result adaptation, binding merges and derived DTO extension of native `Expression<Func<...>>` trees, without creating an `Expr` wrapper.
 - The fluent wrapper API shares the same transformation pipeline; existing expansion and caching behavior is unchanged.
 
 ## Raffinert.Expressions.EntityFrameworkCore 2.1.2

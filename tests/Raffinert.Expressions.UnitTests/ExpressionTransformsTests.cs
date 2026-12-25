@@ -2,7 +2,7 @@ using System.Linq.Expressions;
 
 namespace Raffinert.Expressions.UnitTests;
 
-public class ProjectionExpressionsTests
+public class ExpressionTransformsTests
 {
     [Fact]
     public void AdaptNativeSourceResultAndBoth()
@@ -17,9 +17,9 @@ public class ProjectionExpressionsTests
                 : new StructuralCategoryDto { Name = product.Category.Name }
         };
 
-        var bySource = ProjectionExpressions.AdaptSource<StructuralProduct, StructuralProductDto, StructuralInventoryItem>(original);
-        var byResult = ProjectionExpressions.AdaptResult<StructuralProduct, StructuralProductDto, StructuralInventoryDto>(original);
-        var both = ProjectionExpressions.Adapt<StructuralProduct, StructuralProductDto, StructuralInventoryItem, StructuralInventoryDto>(original);
+        var bySource = ExpressionTransforms.AdaptSource<StructuralProduct, StructuralProductDto, StructuralInventoryItem>(original);
+        var byResult = ExpressionTransforms.AdaptResult<StructuralProduct, StructuralProductDto, StructuralInventoryDto>(original);
+        var both = ExpressionTransforms.Adapt<StructuralProduct, StructuralProductDto, StructuralInventoryItem, StructuralInventoryDto>(original);
         var product = new StructuralProduct
         {
             Id = 7,
@@ -56,7 +56,7 @@ public class ProjectionExpressionsTests
     public void AdaptNativePredicateSource()
     {
         Expression<Func<StructuralProduct, bool>> original = product => product.Price > 10m;
-        var adapted = ProjectionExpressions.AdaptSource<StructuralProduct, bool, StructuralInventoryItem>(original);
+        var adapted = ExpressionTransforms.AdaptSource<StructuralProduct, bool, StructuralInventoryItem>(original);
         var evaluate = adapted.Compile();
 
         Assert.True(evaluate(new StructuralInventoryItem { Price = 20m }));
@@ -69,8 +69,8 @@ public class ProjectionExpressionsTests
         Expression<Func<int, SummaryDto>> first = id => new SummaryDto { Id = id, Name = "Report" };
         Expression<Func<int, SummaryDto>> second = value => new SummaryDto { Id = value + 100 };
 
-        var useLast = ProjectionExpressions.MergeBindings(first, second);
-        var useFirst = ProjectionExpressions.MergeBindings(first, second, BindingConflictBehavior.UseFirst);
+        var useLast = ExpressionTransforms.MergeBindings(first, second);
+        var useFirst = ExpressionTransforms.MergeBindings(first, second, BindingConflictBehavior.UseFirst);
 
         var last = useLast.Compile()(7);
         var initial = useFirst.Compile()(7);
@@ -81,7 +81,7 @@ public class ProjectionExpressionsTests
         var body = Assert.IsType<MemberInitExpression>(useLast.Body);
         Assert.Equal(2, body.Bindings.Count);
         Assert.Throws<InvalidOperationException>(() =>
-            ProjectionExpressions.MergeBindings(first, second, BindingConflictBehavior.Throw));
+            ExpressionTransforms.MergeBindings(first, second, BindingConflictBehavior.Throw));
     }
 
     [Fact]
@@ -89,13 +89,13 @@ public class ProjectionExpressionsTests
     {
         Expression<Func<int, SummaryDto>> summary = id => new SummaryDto { Id = id, Name = "Report" };
 
-        var detail = ProjectionExpressions.Extend(summary, value => new DetailDto
+        var detail = ExpressionTransforms.Extend(summary, value => new DetailDto
         {
             Id = value + 100,
             IsLarge = value > 5
         });
 
-        var useFirst = ProjectionExpressions.Extend(summary,
+        var useFirst = ExpressionTransforms.Extend(summary,
             value => new DetailDto { Id = value + 100, IsLarge = value > 5 },
             BindingConflictBehavior.UseFirst);
 
@@ -109,7 +109,7 @@ public class ProjectionExpressionsTests
         Assert.Single(body.Bindings, binding => binding.Member.Name == nameof(SummaryDto.Id));
         Assert.Equal(3, body.Bindings.Count);
         Assert.Throws<InvalidOperationException>(() =>
-            ProjectionExpressions.Extend(summary,
+            ExpressionTransforms.Extend(summary,
                 value => new DetailDto { Id = value + 100 },
                 BindingConflictBehavior.Throw));
     }
@@ -123,7 +123,7 @@ public class ProjectionExpressionsTests
             Id = increment.Invoke(value),
             Name = "Report"
         };
-        var native = ProjectionExpressions.Extend(summary, value => new DetailDto
+        var native = ExpressionTransforms.Extend(summary, value => new DetailDto
         {
             Id = increment.Invoke(value),
             IsLarge = value > 5
@@ -154,13 +154,13 @@ public class ProjectionExpressionsTests
         Expression<Func<int, SummaryDto>> notInitializer = id => CreateSummary(id);
 
         Assert.Throws<ArgumentNullException>(() =>
-            ProjectionExpressions.AdaptSource<int, SummaryDto, long>(null!));
+            ExpressionTransforms.AdaptSource<int, SummaryDto, long>(null!));
         Assert.Throws<ArgumentNullException>(() =>
-            ProjectionExpressions.MergeBindings(summary, null!));
+            ExpressionTransforms.MergeBindings(summary, null!));
         Assert.Throws<ArgumentNullException>(() =>
-            ProjectionExpressions.Extend<int, SummaryDto, DetailDto>(summary, null!));
+            ExpressionTransforms.Extend<int, SummaryDto, DetailDto>(summary, null!));
         Assert.Throws<NotSupportedException>(() =>
-            ProjectionExpressions.MergeBindings(summary, notInitializer));
+            ExpressionTransforms.MergeBindings(summary, notInitializer));
     }
 
     private static SummaryDto CreateSummary(int id) => new() { Id = id };

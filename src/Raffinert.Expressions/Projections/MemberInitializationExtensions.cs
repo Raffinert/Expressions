@@ -19,7 +19,7 @@ public static class MemberInitializationExtensions
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
         if (other == null) throw new ArgumentNullException(nameof(other));
-        return Expr<TSource, TResult>.Create(ProjectionExpressions.MergeBindings(
+        return Expr<TSource, TResult>.Create(ExpressionTransforms.MergeBindings(
             ExprAdapter.GetExpandedExpression(expression),
             ExprAdapter.GetExpandedExpression(other),
             conflictBehavior));
@@ -49,7 +49,7 @@ public static class MemberInitializationExtensions
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
         if (extension == null) throw new ArgumentNullException(nameof(extension));
-        return Expr<TSource, TDerived>.Create(ProjectionExpressions.Extend(
+        return Expr<TSource, TDerived>.Create(ExpressionTransforms.Extend(
             ExprAdapter.GetExpandedExpression(expression),
             ExprAdapter.GetExpandedExpression(extension),
             conflictBehavior));

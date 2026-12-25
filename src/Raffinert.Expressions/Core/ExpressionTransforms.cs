@@ -9,7 +9,7 @@ namespace Raffinert.Expressions;
 /// inputs when composing expressions that contain such markers.
 /// The shape requirements and binding-conflict semantics are the same as the corresponding Expr operations.
 /// </remarks>
-public static class ProjectionExpressions
+public static class ExpressionTransforms
 {
     /// <summary>Rebinds source-member access to a compatible source type.</summary>
     public static Expression<Func<TNewSource, TResult>> AdaptSource<TSource, TResult, TNewSource>(
