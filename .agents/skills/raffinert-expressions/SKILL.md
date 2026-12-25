@@ -16,7 +16,7 @@ Use this skill to implement **consumer code** with Raffinert.Expressions. Model 
 1. Identify the target framework, query provider (if any), EF Core version, and whether the code runs in memory or in an `IQueryable` pipeline.
 2. Select **only the package(s) needed** from the table below; inspect the installed version and adapt examples to its actual API. Do not blindly upgrade EF or add optional packages.
 3. Express reusable Boolean rules as `Expr<T, bool>` and reusable value/DTO transformations as `Expr<TSource, TResult>` (or `Expr<T>.Create(...)` with inferred result type).
-4. Compose independent rules before consumption (`And`/`Or`/`Not`, `Then`, or nested `Invoke`). Ordinary expression composition is immutable. For dynamic predicates, use mutable `PredicateBuilder<T>` and call `Build()` to obtain a reusable immutable snapshot.
+4. Compose independent rules before consumption (`And`/`Or`/`Not`, `Then`, or nested `Invoke`). Ordinary expression composition is immutable. For inherited DTOs on Core 2.2.0 or later, use `Extend` to add derived member bindings to a base projection rather than `AdaptResult().MergeBindings()`. For dynamic predicates, use mutable `PredicateBuilder<T>` and call `Build()` to obtain a reusable immutable snapshot.
 5. Choose the correct expansion boundary for the **specific** query form. Do not leave an unexpanded Raffinert invocation for a provider to translate.
 6. Test observable results. For `IQueryable`, execute against the actual provider (SQLite/SQL Server as appropriate) and inspect SQL/parameters where material. Do not mistake passing `IEnumerable` tests for proof of database translation.
 
@@ -28,9 +28,11 @@ Use this skill to implement **consumer code** with Raffinert.Expressions. Model 
 | EF Core 10/11 query lambdas, ordinary C# `from` syntax, or async condition overloads | `Raffinert.Expressions.EntityFrameworkCore` (`net10.0`, `net11.0`) | Configure `UseRaffinertExpressions()` after the EF provider for invocation inside **ordinary EF-facing lambdas**. The adapter brings Core transitively and does **not** need QuerySyntax. Direct wrapper operators and adapter async condition overloads do not need registration. |
 | Provider-independent C# query-syntax facade without the EF adapter | `Raffinert.Expressions.QuerySyntax` (`netstandard2.1`) | Opt in explicitly with `source.AsRaffinertQuery()`. Simply referencing the package does nothing. The package brings Core transitively. |
 
-EF adapter compatibility for the documented 2.1.0 release: .NET 10 with EF Core/EF Core Relational `>= 10.0.11` and `< 11.0.0`, or .NET 11 with EF Core/EF Core Relational `>= 11.0.0` and `< 12.0.0`. Adapter 2.0.0 supports only EF Core 10. Check the installed package's dependency range rather than assuming support for EF Core 7–9 or 12.
+EF adapter compatibility for the documented 2.1.1 release: .NET 10 with EF Core/EF Core Relational `>= 10.0.11` and `< 11.0.0`, or .NET 11 with EF Core/EF Core Relational `>= 11.0.0` and `< 12.0.0`. Adapter 2.0.0 supports only EF Core 10. Check the installed package's dependency range rather than assuming support for EF Core 7–9 or 12.
 
-Read [the usage patterns](references/patterns.md) for composition and structural mapping. Read [EF Core boundaries](references/ef-core.md) for database integration, parameterization, and tests. Do not load extra references for tasks that do not need them.
+EF adapter 2.1.1 and QuerySyntax 2.0.1 bring Core 2.2.0 or later transitively. If retaining older optional packages, reference Core 2.2.0 or later explicitly to use `Extend`.
+
+Read [the usage patterns](references/patterns.md) for composition, inherited DTO projections (`Extend`), and structural mapping. Read [EF Core boundaries](references/ef-core.md) for database integration, parameterization, and tests. Do not load extra references for tasks that do not need them.
 
 ## Start with a useful composition, not a mechanical API demo
 
@@ -78,6 +80,7 @@ For dynamic `And`/`Or` folds, use `PredicateBuilder<T>.Create()`, append operand
 - With the EF adapter registered, standard C# `from`/`where`/`select` works **without** QuerySyntax or `AsRaffinertQuery()`.
 - A plain C# conditional inside an expression (e.g. `flag ? left.Invoke(o) : right.Invoke(o)`) is not a structural splicing API. Neither `Splice.Select` nor `BindIf` is a released Raffinert API. Choose a wrapper before building another wrapper, or conditionally compose `MergeBindings` when a destination assignment must be absent.
 - `MergeBindings` requires compatible parameterless member-initializer shapes. Omitted bindings remain omitted; assigning `null` or `default` is not the same thing. On mapping into an existing destination, omitted members are not updated.
+- `Extend` is available in Core 2.2.0+. Both projections must construct compatible base/derived types using supported parameterless member initializers. It preserves inherited member identity (not name-only matching); the default `UseLast` policy replaces overlapping bindings, including restated `required` members. `UseFirst` and `Throw` are also supported. For unrelated structurally compatible DTOs, use `AdaptResult`, not `Extend`.
 - `AdaptSource`, `AdaptResult`, and `Adapt` require compatible public member structure. Do not represent them as arbitrary model conversion.
 - Provider translation is still the provider's job. Do not call `Compile()` or arbitrary CLR functions inside a provider-facing expression and expect SQL translation.
 - A wrapper's structural expression must remain stable once expansion/compilation is first requested; create a new wrapper for changed composition. Scalar captures in ordinary EF queries follow native EF semantics.

@@ -5,14 +5,14 @@ Use examples with real business intent. These are illustrative models, not types
 ## Dynamic conditions
 
 ```csharp
-var nameMatches = Expr<Product>.Start();
+var nameMatches = PredicateBuilder<Product>.Create();
 foreach (var keyword in keywords)
-    nameMatches = nameMatches.Or(p => p.Name.Contains(keyword));
+    nameMatches.Or(p => p.Name.Contains(keyword));
 
-var products = db.Products.Where(nameMatches);
+var products = db.Products.Where(nameMatches.Build());
 ```
 
-The unchanged default starter returns `false`. For an optional AND-filter pipeline in which no filters means accept all, use `Expr<Product>.Start(defaultWhenEmpty: true)` and `And` instead. The result of each `And`/`Or` is a *new* wrapper.
+An empty builder builds `false` by default. For an optional AND-filter pipeline in which no filters means accept all, use `PredicateBuilder<Product>.Create(defaultWhenEmpty: true)` and `And` instead. The builder is mutable; each `Build()` returns an independent immutable expression with balanced homogeneous groups by default.
 
 ## Composition across different types
 
@@ -24,7 +24,7 @@ var orderCustomerName = customer.Then(customerName);
 var names = await db.Orders.Select(orderCustomerName).ToListAsync();
 ```
 
-`Then` composes by type-safe parameter substitution. It can also compose a projection followed by a `Condition` on the intermediate type.
+`Then` composes by type-safe parameter substitution. It can also compose a projection followed by a Boolean expression on the intermediate type.
 
 ## Optional export fields without duplicate base mapping
 
@@ -54,6 +54,28 @@ var rows = await db.Orders.Select(export).ToListAsync();
 ```
 
 When `includeAmounts` is false, the final expanded initializer has **no `Total` member assignment**. It is not a SQL ternary, not a `null` assignment, and not a claim that a non-existent `Splice.Select` API exists. `MergeBindings` combines compatible initializer assignments; duplicate destination members use `BindingConflictBehavior.UseLast` by default (`UseFirst`/`Throw` are options).
+
+## Extending inherited DTO projections
+
+For Core 2.2.0 or later and a `DocumentDetailDto : DocumentSummaryDto` with parameterless constructors:
+
+```csharp
+var summary = Expr<Document>.Create(d => new DocumentSummaryDto
+{
+    Id = d.Id,
+    Name = d.Name
+});
+
+var detail = summary.Extend(d => new DocumentDetailDto
+{
+    Id = d.Id, // Restate an inherited required member if necessary.
+    Description = d.Description
+});
+
+var docs = await db.Documents.Select(detail).ToListAsync();
+```
+
+`Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead.
 
 ## Adapting compatible structures
 

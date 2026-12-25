@@ -43,7 +43,9 @@ Because all semantic wrappers implement the same internal contract, nested expan
 
 ## Projection transformations
 
-`MergeBindings` normalizes member initializers and supported conditional branches into member-keyed assignments. Constructors must be compatible and parameterless. Conflicts follow the selected policy.
+`MergeBindings` normalizes member initializers and supported conditional branches into member-keyed assignments. Constructors must be compatible and parameterless. Conflicts follow the selected policy. Member identity uses the declaring type, module and metadata token, not the reflected type or name alone; inherited members compare equal while hidden members remain distinct.
+
+`Extend` shares the binding merge pipeline but selects the extension's derived construction and preserves the original inherited member identities. It requires the actual constructed extension type to inherit from or match the base projection's constructed type, and both shapes must have parameterless construction. It avoids the intermediate tree and member-name resolution of `AdaptResult().MergeBindings()`; the resulting query is an ordinary member initializer. Conflict and supported conditional-branch semantics match `MergeBindings`.
 
 `MapToExisting` accepts member-initializer roots and supported conditional branches. Scalar assignments become destination assignments. Nested member initializers recursively update existing nested instances and create missing writable instances from the projection. Missing read-only nested instances fail with a descriptive exception.
 

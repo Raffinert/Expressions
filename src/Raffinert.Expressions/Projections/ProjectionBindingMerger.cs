@@ -8,7 +8,21 @@ internal static class ProjectionBindingMerger
     public static Expr<TIn, TOut> Merge<TIn, TOut>(
         IExpr<TIn, TOut> first,
         IExpr<TIn, TOut> second,
+        BindingConflictBehavior conflictBehavior) =>
+        MergeCore(first, second, conflictBehavior, extendResult: false);
+
+    public static Expr<TIn, TDerived> Extend<TIn, TBase, TDerived>(
+        IExpr<TIn, TBase> first,
+        IExpr<TIn, TDerived> second,
         BindingConflictBehavior conflictBehavior)
+        where TDerived : TBase =>
+        MergeCore(first, second, conflictBehavior, extendResult: true);
+
+    private static Expr<TIn, TOut> MergeCore<TIn, TBase, TOut>(
+        IExpr<TIn, TBase> first,
+        IExpr<TIn, TOut> second,
+        BindingConflictBehavior conflictBehavior,
+        bool extendResult)
     {
         if (conflictBehavior != BindingConflictBehavior.UseLast &&
             conflictBehavior != BindingConflictBehavior.UseFirst &&
@@ -26,10 +40,13 @@ internal static class ProjectionBindingMerger
 
         var firstShape = ExtractShape(firstExpression.Body, "first");
         var secondShape = ExtractShape(secondBody, "second");
-        EnsureCompatibleConstruction(firstShape.Creation, secondShape.Creation);
+        if (extendResult)
+            EnsureExtensionConstruction(firstShape.Creation, secondShape.Creation);
+        else
+            EnsureCompatibleConstruction(firstShape.Creation, secondShape.Creation);
 
         var ordered = new List<MemberInfo>(firstShape.Order);
-        var expressions = new Dictionary<MemberInfo, Expression>();
+        var expressions = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
         foreach (var member in firstShape.Order)
         {
             expressions.Add(member, firstShape.Assignments[member]);
@@ -59,7 +76,7 @@ internal static class ProjectionBindingMerger
 
         var bindings = ordered.ConvertAll(MemberBinding (member) =>
             Expression.Bind(member, expressions[member]));
-        var body = Expression.MemberInit(firstShape.Creation, bindings);
+        var body = Expression.MemberInit(extendResult ? secondShape.Creation : firstShape.Creation, bindings);
         return Expr<TIn, TOut>.Create(
             Expression.Lambda<Func<TIn, TOut>>(body, firstExpression.Parameters));
     }
@@ -68,7 +85,7 @@ internal static class ProjectionBindingMerger
     {
         if (body is MemberInitExpression memberInit)
         {
-            var assignments = new Dictionary<MemberInfo, Expression>();
+            var assignments = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
             var order = new List<MemberInfo>();
             foreach (var binding in memberInit.Bindings)
             {
@@ -122,7 +139,7 @@ internal static class ProjectionBindingMerger
         }
 
         var reference = trueShape ?? falseShape!;
-        var assignments = new Dictionary<MemberInfo, Expression>();
+        var assignments = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
         foreach (var member in reference.Order)
         {
             var memberType = GetMemberType(member);
@@ -174,6 +191,21 @@ internal static class ProjectionBindingMerger
         }
     }
 
+    private static void EnsureExtensionConstruction(NewExpression first, NewExpression second)
+    {
+        if (!first.Type.IsAssignableFrom(second.Type))
+        {
+            throw new InvalidOperationException(
+                "Extend requires the extension's constructed type to inherit from or match the base projection's constructed type.");
+        }
+
+        if (first.Arguments.Count != 0 || second.Arguments.Count != 0)
+        {
+            throw new NotSupportedException(
+                "Extend currently requires member initializers with parameterless destination constructors.");
+        }
+    }
+
     private static Type GetMemberType(MemberInfo member)
     {
         return member switch
@@ -186,6 +218,24 @@ internal static class ProjectionBindingMerger
 
     private static bool IsNullOrDefault(Expression expression) =>
         expression is DefaultExpression || expression is ConstantExpression { Value: null };
+
+    // Reflection can return different MemberInfo instances for the same inherited
+    // member depending on ReflectedType. Identify the actual declaration instead,
+    // retaining the declaring type to distinguish constructed generic types.
+    private sealed class MemberIdentityComparer : IEqualityComparer<MemberInfo>
+    {
+        public static readonly MemberIdentityComparer Instance = new();
+
+        public bool Equals(MemberInfo? x, MemberInfo? y) =>
+            ReferenceEquals(x, y) ||
+            (x != null && y != null &&
+             x.DeclaringType == y.DeclaringType &&
+             x.Module.Equals(y.Module) &&
+             x.MetadataToken == y.MetadataToken);
+
+        public int GetHashCode(MemberInfo member) =>
+            (member.DeclaringType, member.Module, member.MetadataToken).GetHashCode();
+    }
 
     private sealed class ProjectionShape(
         NewExpression creation,

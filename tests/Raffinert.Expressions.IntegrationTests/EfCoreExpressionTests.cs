@@ -211,6 +211,39 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExtendedProjectionTranslatesLikeAdaptedAndMergedProjection()
+    {
+        var summary = Expr<DbProduct>.Create(product => new ProductSummaryRow
+        {
+            Id = product.Id,
+            Name = product.Name
+        });
+        Expression<Func<DbProduct, ProductDetailRow>> extension = product => new ProductDetailRow
+        {
+            Id = product.Id + 100,
+            IsExpensive = product.PriceCents > 1000
+        };
+
+        var extended = summary.Extend(extension);
+        var adapted = summary.AdaptResult<ProductDetailRow>().MergeBindings(extension);
+        var directQuery = _db.Products.Select(extended).OrderBy(row => row.Name);
+        var baselineQuery = _db.Products.Select(adapted).OrderBy(row => row.Name);
+
+        var sql = directQuery.ToQueryString();
+        var actual = await directQuery.ToArrayAsync();
+        var expected = await baselineQuery.ToArrayAsync();
+
+        Assert.Equal(baselineQuery.ToQueryString(), sql);
+        Assert.Contains("\"p\".\"PriceCents\" > 1000", sql);
+        Assert.DoesNotContain("CategoryId", sql);
+        Assert.Equal(expected.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            actual.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.Equal(4, actual.Length);
+        Assert.False(actual.Single(row => row.Name == "Pencil").IsExpensive);
+        Assert.True(actual.Single(row => row.Name == "Desk").IsExpensive);
+    }
+
+    [Fact]
     public async Task StructuralAdaptationTranslates()
     {
         var condition = Expr<StructuralDbProduct>.Create(product =>
@@ -476,6 +509,17 @@ public sealed class ProductRow
     public string Name { get; set; } = string.Empty;
     public bool IsExpensive { get; set; }
     public CategoryRow? Category { get; set; }
+}
+
+public class ProductSummaryRow
+{
+    public required int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class ProductDetailRow : ProductSummaryRow
+{
+    public bool IsExpensive { get; set; }
 }
 
 public sealed class CategoryRow

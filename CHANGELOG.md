@@ -1,5 +1,18 @@
 # Changelog
 
+## Raffinert.Expressions 2.2.0
+
+- Fixed `MergeBindings` conflict detection for inherited members with different reflected types. Distinct hidden members retain independent bindings.
+- Added `Extend` for composing base and derived DTO member-initializer projections without an intermediate structural result adaptation.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.1.1
+
+- Updated the minimum Core dependency to 2.2.0 so consumers receive `Extend` and the inherited-member binding fix transitively. EF Core compatibility is unchanged.
+
+## Raffinert.Expressions.QuerySyntax 2.0.1
+
+- Updated the minimum Core dependency to 2.2.0 so consumers receive `Extend` and the inherited-member binding fix transitively.
+
 ## Raffinert.Expressions 2.1.0
 
 - Added `AndIf` and `OrIf` to Boolean expressions and `PredicateBuilder<T>`. Both methods accept a reusable expression or a lambda and include it only when the first argument is `true`.

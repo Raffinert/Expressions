@@ -164,5 +164,20 @@ public abstract class Expr<TSource, TResult> :
     public Expr<TSource, TNext> Then<TNext>(IExpr<TResult, TNext> next) =>
         ExprCompositionExtensions.Then(this, next);
 
+    /// <summary>Extends this base projection with the bindings and construction of a derived projection.</summary>
+    /// <remarks>Both projections must use supported parameterless member-initializer shapes. Later bindings take precedence by default.</remarks>
+    public Expr<TSource, TDerived> Extend<TDerived>(
+        IExpr<TSource, TDerived> extension,
+        BindingConflictBehavior conflictBehavior = BindingConflictBehavior.UseLast)
+        where TDerived : TResult =>
+        MemberInitializationExtensions.Extend(this, extension, conflictBehavior);
+
+    /// <summary>Extends this base projection with a derived member initializer from a lambda.</summary>
+    public Expr<TSource, TDerived> Extend<TDerived>(
+        Expression<Func<TSource, TDerived>> extension,
+        BindingConflictBehavior conflictBehavior = BindingConflictBehavior.UseLast)
+        where TDerived : TResult =>
+        MemberInitializationExtensions.Extend(this, extension, conflictBehavior);
+
     private string DebuggerDisplay => GetExpandedExpression().ToString();
 }

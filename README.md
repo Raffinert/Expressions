@@ -101,6 +101,7 @@ Class-based expressions and inline expressions have the same composition, expans
 - **`PredicateBuilder<T>`:** dynamically build predicates with **balanced `And`/`Or` expression trees by default**, unlike ordinary `And`/`Or` chaining.
 - **`InvokeOrDefault`:** return the default result for a null input.
 - **`AdaptSource` / `AdaptResult` / `Adapt`:** adapt expressions to compatible source/result types.
+- **`Extend`:** extend a base DTO projection with derived DTO bindings, without structurally adapting the base result first.
 - **`MergeBindings` / `MapToExisting`:** combine object initializers or update existing destination objects.
 
 For example, dynamically combine search terms:
@@ -116,6 +117,28 @@ var query = db.Products.Where(predicate);
 ```
 
 `Build()` balances homogeneous, builder-owned `And`/`Or` groups instead of producing a deeply left-nested tree for long dynamic chains. It preserves operand order and short-circuit behavior, and does not rebalance inside existing expressions passed to the builder. Use `Build(balanced: false)` if you need the original left-associative tree.
+
+## Extend a base projection
+
+For a `DocumentDetailDto : DocumentSummaryDto`, reuse the inherited bindings and add only detail fields:
+
+```csharp
+var summary = Expr<Document>.Create(document => new DocumentSummaryDto
+{
+    Id = document.Id,
+    Name = document.Name
+});
+
+var detail = summary.Extend(document => new DocumentDetailDto
+{
+    Id = document.Id, // Restate if the inherited member is required.
+    Description = document.Description
+});
+
+var rows = await db.Documents.Select(detail).ToListAsync();
+```
+
+`Extend` constructs the derived DTO directly using the existing base member bindings. Both projections need supported parameterless member-initializer shapes. Repeated bindings use `BindingConflictBehavior.UseLast` by default; `UseFirst` and `Throw` are also available. Use `AdaptResult` instead when rebinding to unrelated, structurally compatible destination types.
 
 ## Reuse expressions in nested collections
 
