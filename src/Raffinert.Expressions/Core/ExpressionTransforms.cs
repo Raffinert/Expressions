@@ -37,6 +37,38 @@ public static class ExpressionTransforms
         return ProjectionBindingMerger.Merge(first, second, conflictBehavior);
     }
 
+    /// <summary>Adds or replaces a top-level binding for a selected writable result member.</summary>
+    /// <remarks>
+    /// The projection must directly construct its result with a member initializer or constructor.
+    /// Existing bindings keep their order; a new binding is appended. The value's source parameter
+    /// is rebound without invoking or compiling the value expression.
+    /// </remarks>
+    public static Expression<Func<TSource, TResult>> SetBinding<TSource, TResult, TValue>(
+        Expression<Func<TSource, TResult>> projection,
+        Expression<Func<TResult, TValue>> member,
+        Expression<Func<TSource, TValue>> value)
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        return ProjectionBindingEditor.Set(projection, member, value);
+    }
+
+    /// <summary>Removes a top-level binding for a selected writable result member.</summary>
+    /// <remarks>
+    /// Omission is not assignment to null or default: constructor and property initializers still run.
+    /// Required-member contracts are the caller's responsibility. If the binding is absent, the
+    /// original projection is returned. The constructor and unrelated bindings are preserved.
+    /// </remarks>
+    public static Expression<Func<TSource, TResult>> RemoveBinding<TSource, TResult, TValue>(
+        Expression<Func<TSource, TResult>> projection,
+        Expression<Func<TResult, TValue>> member)
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        return ProjectionBindingEditor.Remove(projection, member);
+    }
+
     /// <summary>Extends a base projection with a derived member initializer.</summary>
     /// <remarks>
     /// Both projections must use supported parameterless member-initializer shapes.

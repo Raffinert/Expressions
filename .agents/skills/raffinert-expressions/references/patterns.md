@@ -55,6 +55,26 @@ var rows = await db.Orders.Select(export).ToListAsync();
 
 When `includeAmounts` is false, the final expanded initializer has **no `Total` member assignment**. It is not a SQL ternary, not a `null` assignment, and not a claim that a non-existent `Splice.Select` API exists. `MergeBindings` combines compatible initializer assignments; duplicate destination members use `BindingConflictBehavior.UseLast` by default (`UseFirst`/`Throw` are options).
 
+## Editing a single projected member
+
+Core 2.4.0 provides `SetBinding` and `RemoveBinding` when only one destination member needs a change.
+
+```csharp
+var export = Expr<Order>.Create(order => new OrderExportRow
+{
+    Number = order.Number,
+    Customer = order.Customer.Name,
+    Total = order.Lines.Sum(line => line.Quantity * line.UnitPrice)
+});
+if (includeAmounts)
+    export = export.SetBinding(row => row.Total,
+        order => (decimal?)order.Lines.Sum(line => line.Quantity * line.UnitPrice * (1m + line.VatRate)));
+else
+    export = export.RemoveBinding(row => row.Total);
+```
+
+For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection, row => row.Total, valueExpression)` and `ExpressionTransforms.RemoveBinding(projection, row => row.Total)`. These are static methods, not native expression extensions. The member is a direct writable property or field; edits preserve constructor arguments and unrelated bindings, not conditional projection branches. Removal is omission, not assigning a default. Use the wrapper overload for reusable values containing Raffinert markers.
+
 ## Extending inherited DTO projections
 
 For Core 2.2.0 or later and a `DocumentDetailDto : DocumentSummaryDto` with parameterless constructors:

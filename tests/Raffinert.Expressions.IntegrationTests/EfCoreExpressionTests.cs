@@ -251,6 +251,47 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BindingEditsTranslateLikeHandwrittenProjection()
+    {
+        Expression<Func<DbProduct, ProductRow>> original = product => new ProductRow
+        {
+            Id = product.Id,
+            Name = product.Name,
+            Category = product.Category == null ? null : new CategoryRow { Name = product.Category.Name }
+        };
+        Expression<Func<DbProduct, ProductRow>> expected = product => new ProductRow
+        {
+            Id = product.Id + 100,
+            Name = product.Name,
+            IsExpensive = product.PriceCents > 1000
+        };
+        var native = ExpressionTransforms.SetBinding(original, row => row.Id, product => product.Id + 100);
+        native = ExpressionTransforms.SetBinding(native, row => row.IsExpensive, product => product.PriceCents > 1000);
+        native = ExpressionTransforms.RemoveBinding(native, row => row.Category);
+        var expensive = Expr<DbProduct>.Create(product => product.PriceCents > 1000);
+        var wrapped = Expr<DbProduct>.Create(original)
+            .SetBinding(row => row.Id, product => product.Id + 100)
+            .SetBinding(row => row.IsExpensive, expensive)
+            .RemoveBinding(row => row.Category);
+
+        var baseline = _db.Products.Select(expected).OrderBy(row => row.Id);
+        var rawQuery = _db.Products.Select(native).OrderBy(row => row.Id);
+        var wrappedQuery = _db.Products.Select(wrapped).OrderBy(row => row.Id);
+        Assert.Equal(baseline.ToQueryString(), rawQuery.ToQueryString());
+        Assert.Equal(baseline.ToQueryString(), wrappedQuery.ToQueryString());
+        Assert.DoesNotContain("JOIN", rawQuery.ToQueryString());
+        var expectedRows = await baseline.ToArrayAsync();
+        var rawRows = await rawQuery.ToArrayAsync();
+        var wrappedRows = await wrappedQuery.ToArrayAsync();
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            rawRows.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            wrappedRows.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.All(rawRows, row => Assert.Null(row.Category));
+        Assert.All(wrappedRows, row => Assert.Null(row.Category));
+    }
+
+    [Fact]
     public async Task StructuralAdaptationTranslates()
     {
         var condition = Expr<StructuralDbProduct>.Create(product =>

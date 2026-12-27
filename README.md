@@ -102,6 +102,7 @@ Class-based expressions and inline expressions have the same composition, expans
 - **`InvokeOrDefault`:** return the default result for a null input.
 - **`AdaptSource` / `AdaptResult` / `Adapt`:** adapt expressions to compatible source/result types.
 - **`Extend`:** extend a base DTO projection with derived DTO bindings, without structurally adapting the base result first.
+- **`SetBinding` / `RemoveBinding`:** add, replace or omit a single destination member in an existing projection.
 - **`MergeBindings` / `MapToExisting`:** combine object initializers or update existing destination objects.
 
 For example, dynamically combine search terms:
@@ -117,6 +118,29 @@ var query = db.Products.Where(predicate);
 ```
 
 `Build()` balances homogeneous, builder-owned `And`/`Or` groups instead of producing a deeply left-nested tree for long dynamic chains. It preserves operand order and short-circuit behavior, and does not rebalance inside existing expressions passed to the builder. Use `Build(balanced: false)` if you need the original left-associative tree.
+
+## Edit individual projection bindings
+
+Use `SetBinding` to insert or replace a member (the last edit wins), and `RemoveBinding` to omit it. The original projection remains unchanged.
+
+```csharp
+Expression<Func<Document, DocumentSummaryDto>> summary = document => new DocumentSummaryDto
+{
+    Id = document.Id,
+    Name = document.Name
+};
+
+var renamed = ExpressionTransforms.SetBinding(summary, dto => dto.Name,
+    document => document.Name + " (copy)");
+var idOnly = ExpressionTransforms.RemoveBinding(renamed, dto => dto.Name);
+
+// Or use the fluent Expr API, including reusable value expressions:
+var wrapped = Expr<Document>.Create(summary)
+    .SetBinding(dto => dto.Name, document => document.Name + " (copy)")
+    .RemoveBinding(dto => dto.Name);
+```
+
+Both APIs are available in Core 2.4.0. Select a direct writable instance property or field (an explicit base-class upcast can select a hidden base member). A direct object initializer or constructor expression is supported, including constructors with arguments. Other shapes, such as conditional projections, are not supported. Removal leaves the constructor/property initializer value intact; it is not assignment to `null` or `default`. When mapping into an existing object, an omitted assignment leaves that member untouched. Be mindful of required-member contracts when removing a binding.
 
 ## Extend a base projection
 
@@ -163,7 +187,7 @@ var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetail
 var rows = await db.Documents.Select(detail).ToListAsync();
 ```
 
-`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
+`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. Core 2.4.0 also exposes `SetBinding` and `RemoveBinding`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
 
 ## Reuse expressions in nested collections
 

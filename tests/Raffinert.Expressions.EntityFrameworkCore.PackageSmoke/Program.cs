@@ -39,6 +39,15 @@ var nativeDetails = await db.Rows.Select(nativeDetail).OrderBy(row => row.Id).To
 Check(nativeDetails.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, true) }),
     "native projection API available through the adapter's Core dependency");
 
+var editedDetail = ExpressionTransforms.SetBinding(nativeDetail, row => row.IsHighValue, row => row.Value < 1000);
+var setRows = await db.Rows.Select(editedDetail).OrderBy(row => row.Id).ToArrayAsync();
+Check(setRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, true), (102, false) }),
+    "native SetBinding available through the adapter's Core dependency");
+editedDetail = ExpressionTransforms.RemoveBinding(editedDetail, row => row.IsHighValue);
+var editedRows = await db.Rows.Select(editedDetail).OrderBy(row => row.Id).ToArrayAsync();
+Check(editedRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, false) }),
+    "native binding edits available through the adapter's Core dependency");
+
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);
 var plainQuery =
