@@ -75,6 +75,19 @@ else
 
 For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection, row => row.Total, valueExpression)` and `ExpressionTransforms.RemoveBinding(projection, row => row.Total)`. These are static methods, not native expression extensions. The member is a direct writable property or field; edits preserve constructor arguments and unrelated bindings, not conditional projection branches. Removal is omission, not assigning a default. Use the wrapper overload for reusable values containing Raffinert markers.
 
+For several edits, use the same builder in either API:
+
+```csharp
+var adjusted = export.EditBindings(b =>
+{
+    b.Set(row => row.Customer, order => order.Customer.Name + " (export)");
+    if (!includeAmounts)
+        b.Remove(row => row.Total);
+});
+```
+
+Call `ExpressionTransforms.EditBindings(rawProjection, b => ...)` for native trees. The callback runs once; commands are applied sequentially to one binding list with no intermediate projections. A remove followed by set appends the binding. Passing a reusable `IExpr` value explicitly expands it; native raw lambdas are not expanded.
+
 ## Extending inherited DTO projections
 
 For Core 2.2.0 or later and a `DocumentDetailDto : DocumentSummaryDto` with parameterless constructors:

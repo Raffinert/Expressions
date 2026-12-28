@@ -6,7 +6,8 @@ namespace Raffinert.Expressions;
 /// <remarks>
 /// These methods take and return native expression trees without creating an Expr wrapper,
 /// expanding Raffinert invocation markers, or compiling delegates. Supply already-expanded
-/// inputs when composing expressions that contain such markers.
+/// inputs when composing expressions that contain such markers. The EditBindings builder also
+/// accepts explicitly supplied IExpr values, which opt into expansion for those values only.
 /// The shape requirements and binding-conflict semantics are the same as the corresponding Expr operations.
 /// </remarks>
 public static class ExpressionTransforms
@@ -67,6 +68,23 @@ public static class ExpressionTransforms
         if (projection == null) throw new ArgumentNullException(nameof(projection));
         if (member == null) throw new ArgumentNullException(nameof(member));
         return ProjectionBindingEditor.Remove(projection, member);
+    }
+
+    /// <summary>Applies a batch of ordered, type-safe binding edits to a native projection.</summary>
+    /// <remarks>
+    /// The configure callback executes once. Edits follow SetBinding and RemoveBinding semantics;
+    /// the initializer is constructed only once. Raw value lambdas are not expanded.
+    /// An empty batch or a batch containing only absent removals returns the original projection.
+    /// </remarks>
+    public static Expression<Func<TSource, TResult>> EditBindings<TSource, TResult>(
+        Expression<Func<TSource, TResult>> projection,
+        Action<BindingEditBuilder<TSource, TResult>> configure)
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (configure == null) throw new ArgumentNullException(nameof(configure));
+        var builder = new BindingEditBuilder<TSource, TResult>(expandValues: false);
+        configure(builder);
+        return ProjectionBindingEditor.Apply(projection, builder.Edits);
     }
 
     /// <summary>Extends a base projection with a derived member initializer.</summary>

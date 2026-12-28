@@ -24,25 +24,8 @@ internal static class ProjectionBindingEditor
     private static Expression<Func<TSource, TResult>> Edit<TSource, TResult>(
         Expression<Func<TSource, TResult>> projection, MemberInfo target, MemberAssignment? replacement)
     {
-        NewExpression creation;
-        IReadOnlyList<MemberBinding> original;
-        switch (projection.Body)
-        {
-            case MemberInitExpression initializer:
-                creation = initializer.NewExpression;
-                original = initializer.Bindings;
-                break;
-            case NewExpression constructor:
-                creation = constructor;
-                original = Array.Empty<MemberBinding>();
-                break;
-            default:
-                throw new NotSupportedException(
-                    "Binding edits require a direct MemberInitExpression or NewExpression.");
-        }
-
-        if (target.DeclaringType == null || !target.DeclaringType.IsAssignableFrom(creation.Type))
-            throw new ArgumentException("The selected member does not belong to the constructed result type.", "member");
+        var (creation, original) = GetShape(projection.Body);
+        EnsureTarget(creation, target);
 
         var index = -1;
         for (var i = 0; i < original.Count; i++)
@@ -68,7 +51,79 @@ internal static class ProjectionBindingEditor
         return projection.Update(Expression.MemberInit(creation, bindings), projection.Parameters);
     }
 
-    private static MemberInfo GetTarget<TResult, TValue>(Expression<Func<TResult, TValue>> member)
+    // Apply commands in registration order, using declaration identity to look up members.
+    // Tombstones keep removal/re-addition semantics without shifting indices on each edit.
+    public static Expression<Func<TSource, TResult>> Apply<TSource, TResult>(
+        Expression<Func<TSource, TResult>> projection,
+        IReadOnlyList<(MemberInfo Target, LambdaExpression? Value)> edits)
+    {
+        if (edits.Count == 0)
+            return projection;
+
+        var (creation, original) = GetShape(projection.Body);
+        var indices = new Dictionary<MemberInfo, int>(MemberIdentityComparer.Instance);
+        var bindings = new List<MemberBinding?>(original.Count);
+        foreach (var binding in original)
+        {
+            if (indices.ContainsKey(binding.Member))
+                indices[binding.Member] = -2;
+            else
+                indices.Add(binding.Member, bindings.Count);
+
+            bindings.Add(binding);
+        }
+
+        var changed = false;
+        foreach (var (target, value) in edits)
+        {
+            EnsureTarget(creation, target);
+            var exists = indices.TryGetValue(target, out var index);
+            if (exists && index == -2)
+                throw new InvalidOperationException($"The projection binds member '{target.Name}' more than once.");
+
+            if (value == null)
+            {
+                if (!exists)
+                    continue;
+                bindings[index] = null;
+                indices.Remove(target);
+            }
+            else
+            {
+                var body = new ReplaceExpressionVisitor(value.Parameters[0], projection.Parameters[0])
+                    .Visit(value.Body)!;
+                var replacement = Expression.Bind(target, body);
+                if (exists)
+                    bindings[index] = replacement;
+                else
+                {
+                    indices.Add(target, bindings.Count);
+                    bindings.Add(replacement);
+                }
+            }
+            changed = true;
+        }
+
+        return changed
+            ? projection.Update(Expression.MemberInit(creation, bindings.OfType<MemberBinding>()), projection.Parameters)
+            : projection;
+    }
+
+    private static (NewExpression Creation, IReadOnlyList<MemberBinding> Bindings) GetShape(Expression body) =>
+        body switch
+        {
+            MemberInitExpression initializer => (initializer.NewExpression, initializer.Bindings),
+            NewExpression constructor => (constructor, Array.Empty<MemberBinding>()),
+            _ => throw new NotSupportedException("Binding edits require a direct MemberInitExpression or NewExpression.")
+        };
+
+    private static void EnsureTarget(NewExpression creation, MemberInfo target)
+    {
+        if (target.DeclaringType == null || !target.DeclaringType.IsAssignableFrom(creation.Type))
+            throw new ArgumentException("The selected member does not belong to the constructed result type.", "member");
+    }
+
+    internal static MemberInfo GetTarget<TResult, TValue>(Expression<Func<TResult, TValue>> member)
     {
         if (member.Body is not MemberExpression access || access.Expression == null ||
             !IsDirectReceiver(access.Expression, member.Parameters[0]) ||

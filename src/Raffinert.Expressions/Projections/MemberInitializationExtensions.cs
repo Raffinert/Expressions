@@ -77,6 +77,20 @@ public static class MemberInitializationExtensions
             ExprAdapter.GetExpandedExpression(expression), member));
     }
 
+    /// <summary>Applies ordered binding edits to an expanded projection in one batch.</summary>
+    /// <remarks>The configure callback executes once; value lambdas and reusable values are expanded.</remarks>
+    public static Expr<TSource, TResult> EditBindings<TSource, TResult>(
+        this IExpr<TSource, TResult> expression,
+        Action<BindingEditBuilder<TSource, TResult>> configure)
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (configure == null) throw new ArgumentNullException(nameof(configure));
+        var projection = ExprAdapter.GetExpandedExpression(expression);
+        var builder = new BindingEditBuilder<TSource, TResult>(expandValues: true);
+        configure(builder);
+        return Expr<TSource, TResult>.Create(ProjectionBindingEditor.Apply(projection, builder.Edits));
+    }
+
     /// <summary>Extends a base projection with a projection constructing a derived result, with later bindings taking precedence by default.</summary>
     /// <remarks>Both projections must use supported parameterless member-initializer shapes. Inherited members are reused directly rather than rebound by name.</remarks>
     public static Expr<TSource, TDerived> Extend<TSource, TResult, TDerived>(

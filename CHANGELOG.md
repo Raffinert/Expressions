@@ -3,6 +3,7 @@
 ## Raffinert.Expressions 2.4.0
 
 - Added `SetBinding` and `RemoveBinding` to the fluent `IExpr` API and the native static `ExpressionTransforms` API. Edit a single writable result member without constructing a second projection, compiling a delegate, or invoking a value expression.
+- Added `EditBindings` and `BindingEditBuilder<TSource, TResult>` for ordered, heterogeneous `Set`/`Remove` edits with one final initializer construction and no intermediate projection trees.
 - Replacing a binding preserves its position, adding appends it, and removal omits the binding instead of assigning a default value. Constructor arguments and unrelated bindings are preserved; selecting inherited members uses declaration identity.
 
 ## Raffinert.Expressions.EntityFrameworkCore 2.1.3

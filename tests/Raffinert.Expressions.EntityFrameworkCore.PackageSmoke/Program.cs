@@ -48,6 +48,13 @@ var editedRows = await db.Rows.Select(editedDetail).OrderBy(row => row.Id).ToArr
 Check(editedRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, false) }),
     "native binding edits available through the adapter's Core dependency");
 
+var batchDetail = ExpressionTransforms.EditBindings(nativeDetail, b => b
+    .Set(row => row.Id, row => row.Id + 200)
+    .Remove(row => row.IsHighValue));
+var batchRows = await db.Rows.Select(batchDetail).OrderBy(row => row.Id).ToArrayAsync();
+Check(batchRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (201, false), (202, false) }),
+    "native EditBindings available through the adapter's Core dependency");
+
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);
 var plainQuery =

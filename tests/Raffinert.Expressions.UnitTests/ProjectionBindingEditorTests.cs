@@ -132,6 +132,116 @@ public class ProjectionBindingEditorTests
         Assert.Equal((7, "constructor", 42), Values(destination!));
     }
 
+    [Fact]
+    public void BatchMatchesSequentialEditsAndPreservesOrder()
+    {
+        Expression<Func<int, Row>> original = id => new Row { Id = id, Name = "initial", Score = id };
+        var calls = 0;
+        var batch = ExpressionTransforms.EditBindings(original, edits =>
+        {
+            calls++;
+            edits.Set(row => row.Id, value => value + 100)
+                .Remove(row => row.Name)
+                .Set(row => row.Numbers, value => new List<int> { value, value + 1 })
+                .Set(row => row.Name, _ => "restored")
+                .Set(row => row.Score, value => value * 2)
+                .Set(row => row.Score, value => value * 3);
+        });
+        var sequential = ExpressionTransforms.SetBinding(original, row => row.Id, value => value + 100);
+        sequential = ExpressionTransforms.RemoveBinding(sequential, row => row.Name);
+        sequential = ExpressionTransforms.SetBinding(sequential, row => row.Numbers,
+            value => new List<int> { value, value + 1 });
+        sequential = ExpressionTransforms.SetBinding(sequential, row => row.Name, _ => "restored");
+        sequential = ExpressionTransforms.SetBinding(sequential, row => row.Score, value => value * 3);
+
+        Assert.Equal(1, calls);
+        Assert.Equal(sequential.ToString(), batch.ToString());
+        Assert.Equal(Values(sequential.Compile()(7)), Values(batch.Compile()(7)));
+        Assert.Equal(new[] { 7, 8 }, batch.Compile()(7).Numbers);
+        var body = Assert.IsType<MemberInitExpression>(batch.Body);
+        Assert.Equal(new[] { nameof(Row.Id), nameof(Row.Score), nameof(Row.Numbers), nameof(Row.Name) },
+            body.Bindings.Select(binding => binding.Member.Name));
+        Assert.Same(((MemberInitExpression)original.Body).NewExpression, body.NewExpression);
+        Assert.Same(original.Parameters[0], batch.Parameters[0]);
+        Assert.Equal((7, "initial", 7), Values(original.Compile()(7)));
+    }
+
+    [Fact]
+    public void BatchNoOpsAndConstructorDefaults()
+    {
+        Expression<Func<int, ConstructedRow>> original = id => new ConstructedRow(id, "constructor");
+        Assert.Same(original, ExpressionTransforms.EditBindings(original, _ => { }));
+        Assert.Same(original, ExpressionTransforms.EditBindings(original, b => b.Remove(row => row.Name)));
+        var edited = ExpressionTransforms.EditBindings(original, b => b
+            .Set(row => row.Name, _ => "custom")
+            .Remove(row => row.Name));
+        Assert.Equal("constructor", edited.Compile()(7).Name);
+        Assert.Same(original.Body, ((MemberInitExpression)edited.Body).NewExpression);
+    }
+
+    [Fact]
+    public void BatchHandlesInheritedAndHiddenMembersIndependently()
+    {
+        Expression<Func<int, DerivedRow>> original = id => new DerivedRow { Id = id, Number = id };
+        var batch = ExpressionTransforms.EditBindings(original, b => b
+            .Set(row => row.Id, value => value + 100)
+            .Set(row => ((BaseRow)row).Number, value => value + 200)
+            .Remove(row => row.Number));
+        var row = batch.Compile()(7);
+        Assert.Equal(107, row.Id);
+        Assert.Equal(0, row.Number);
+        Assert.Equal(207, ((BaseRow)row).Number);
+        var bindings = ((MemberInitExpression)batch.Body).Bindings;
+        Assert.Single(bindings, binding => binding.Member.Name == nameof(BaseRow.Id));
+        Assert.Single(bindings, binding => binding.Member.Name == nameof(BaseRow.Number));
+    }
+
+    [Fact]
+    public void BatchNativeRawValuesPreserveMarkersAndWrappedValuesExpand()
+    {
+        var increment = Expr<int>.Create(value => value + 1);
+        Expression<Func<int, Row>> original = id => new Row { Id = increment.Invoke(id) };
+        Expression<Func<int, int>> value = input => increment.Invoke(input) * 2;
+        var native = ExpressionTransforms.EditBindings(original, b => b.Set(row => row.Score, value));
+        var nativeAssignments = ((MemberInitExpression)native.Body).Bindings.Cast<MemberAssignment>().ToArray();
+        Assert.Equal(ExpressionType.Call, nativeAssignments[0].Expression.NodeType);
+        Assert.Equal(ExpressionType.Call, ((BinaryExpression)nativeAssignments[1].Expression).Left.NodeType);
+
+        IExpr<int, Row> wrapped = Expr<int>.Create(original);
+        var batch = wrapped.EditBindings(b => b
+            .Set(row => row.Score, value)
+            .Set(row => row.Id, increment)
+            .Remove(row => row.Name));
+        var assignments = ((MemberInitExpression)batch.GetExpandedExpression().Body).Bindings
+            .Cast<MemberAssignment>().ToArray();
+        Assert.Equal(ExpressionType.Add, assignments[0].Expression.NodeType);
+        Assert.Equal(ExpressionType.Add, ((BinaryExpression)assignments[1].Expression).Left.NodeType);
+        Assert.Equal((8, "constructor", 16), Values(batch.Invoke(7)));
+
+        var explicitWrapper = ExpressionTransforms.EditBindings(original, b => b.Set(row => row.Score, increment));
+        var mixed = ((MemberInitExpression)explicitWrapper.Body).Bindings.Cast<MemberAssignment>().ToArray();
+        Assert.Equal(ExpressionType.Call, mixed[0].Expression.NodeType);
+        Assert.Equal(ExpressionType.Add, mixed[1].Expression.NodeType);
+    }
+
+    [Fact]
+    public void BatchSnapshotIsIndependentAndErrorsDoNotMutateOriginal()
+    {
+        Expression<Func<int, Row>> original = id => new Row { Id = id };
+        BindingEditBuilder<int, Row>? escaped = null;
+        var edited = ExpressionTransforms.EditBindings(original, b =>
+        {
+            escaped = b;
+            b.Set(row => row.Score, value => value * 2);
+        });
+        escaped!.Set(row => row.Score, _ => 42);
+        Assert.Equal(14, edited.Compile()(7).Score);
+        Assert.Throws<ArgumentException>(() => ExpressionTransforms.EditBindings(original,
+            b => b.Set(row => row.Score, _ => 42).Remove(row => row.Name.Length)));
+        Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.EditBindings(original, null!));
+        Assert.Equal(-1, original.Compile()(7).Score);
+    }
+
     private static (int, string, int) Values(Row row) => (row.Id, row.Name, row.Score);
 
     public sealed class Row
@@ -140,6 +250,7 @@ public class ProjectionBindingEditorTests
         public string Name { get; set; } = "constructor";
         public int Score { get; set; } = -1;
         public int ReadOnly => Id;
+        public List<int> Numbers { get; set; } = new();
     }
 
     public sealed class ConstructedRow(int id, string name)
