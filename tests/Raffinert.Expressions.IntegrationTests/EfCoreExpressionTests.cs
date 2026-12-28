@@ -335,6 +335,35 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CompatibleCollectionValueTranslatesLikeHandwrittenProjection()
+    {
+        Expression<Func<DbCategory, CategoryNamesRow>> original = category => new CategoryNamesRow
+        {
+            Id = category.Id
+        };
+        Expression<Func<DbCategory, List<string>>> names = category =>
+            category.Products.OrderBy(product => product.Id).Select(product => product.Name).ToList();
+        Expression<Func<DbCategory, CategoryNamesRow>> expected = category => new CategoryNamesRow
+        {
+            Id = category.Id,
+            Names = category.Products.OrderBy(product => product.Id).Select(product => product.Name).ToList()
+        };
+
+        var native = ExpressionTransforms.SetBinding(original, row => row.Names, names);
+        var wrapped = Expr<DbCategory>.Create(original).EditBindings(b => b.Set(row => row.Names, names));
+        var baseline = _db.Categories.Select(expected).OrderBy(row => row.Id);
+        var rawQuery = _db.Categories.Select(native).OrderBy(row => row.Id);
+        var wrappedQuery = _db.Categories.Select(wrapped).OrderBy(row => row.Id);
+        Assert.Equal(baseline.ToQueryString(), rawQuery.ToQueryString());
+        Assert.Equal(baseline.ToQueryString(), wrappedQuery.ToQueryString());
+        var expectedRows = await baseline.ToArrayAsync();
+        var rawRows = await rawQuery.ToArrayAsync();
+        var wrappedRows = await wrappedQuery.ToArrayAsync();
+        Assert.Equal(Assert.Single(expectedRows).Names, Assert.Single(rawRows).Names);
+        Assert.Equal(Assert.Single(expectedRows).Names, Assert.Single(wrappedRows).Names);
+    }
+
+    [Fact]
     public async Task StructuralAdaptationTranslates()
     {
         var condition = Expr<StructuralDbProduct>.Create(product =>
@@ -611,6 +640,12 @@ public class ProductSummaryRow
 public sealed class ProductDetailRow : ProductSummaryRow
 {
     public bool IsExpensive { get; set; }
+}
+
+public sealed class CategoryNamesRow
+{
+    public int Id { get; set; }
+    public IEnumerable<string> Names { get; set; } = Array.Empty<string>();
 }
 
 public sealed class CategoryRow

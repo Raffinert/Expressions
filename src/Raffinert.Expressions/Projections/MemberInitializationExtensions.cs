@@ -66,6 +66,21 @@ public static class MemberInitializationExtensions
         return expression.SetBinding(member, Expr<TSource, TValue>.Create(value));
     }
 
+    /// <summary>Adds or replaces a binding from a compatible, more specifically typed value lambda.</summary>
+    public static Expr<TSource, TResult> SetBinding<TSource, TResult, TMember, TValue>(
+        this IExpr<TSource, TResult> expression,
+        Expression<Func<TResult, TMember>> member,
+        in Expression<Func<TSource, TValue>> value)
+        where TValue : TMember
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        var expanded = Expr<TSource, TValue>.Create(value).GetExpandedExpression();
+        return Expr<TSource, TResult>.Create(ExpressionTransforms.SetBinding(
+            ExprAdapter.GetExpandedExpression(expression), member, in expanded));
+    }
+
     /// <summary>Omits a top-level result binding, leaving constructor and property initializers intact.</summary>
     public static Expr<TSource, TResult> RemoveBinding<TSource, TResult, TValue>(
         this IExpr<TSource, TResult> expression,

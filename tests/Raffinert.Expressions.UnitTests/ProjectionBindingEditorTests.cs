@@ -117,7 +117,8 @@ public class ProjectionBindingEditorTests
         Assert.Throws<ArgumentException>(() => ExpressionTransforms.RemoveBinding(original, row => row.Id + 1));
         Assert.Throws<ArgumentException>(() => ExpressionTransforms.RemoveBinding(original, _ => captured.Id));
         Assert.Throws<ArgumentException>(() => ExpressionTransforms.RemoveBinding(original, row => (object)row.Id));
-        Assert.Throws<ArgumentException>(() => ExpressionTransforms.RemoveBinding(original, row => row.ReadOnly));
+        Assert.Same(original, ExpressionTransforms.RemoveBinding(original, row => row.ReadOnly));
+        Assert.Throws<ArgumentException>(() => ExpressionTransforms.SetBinding(original, row => row.ReadOnly, _ => 1));
         Assert.Throws<NotSupportedException>(() => ExpressionTransforms.RemoveBinding(conditional, row => row.Id));
         Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.SetBinding(original, row => row.Id, null!));
         Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.RemoveBinding<int, Row, int>(original, null!));

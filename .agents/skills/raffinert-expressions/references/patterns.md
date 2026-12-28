@@ -73,7 +73,7 @@ else
     export = export.RemoveBinding(row => row.Total);
 ```
 
-For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection, row => row.Total, valueExpression)` and `ExpressionTransforms.RemoveBinding(projection, row => row.Total)`. These are static methods, not native expression extensions. The member is a direct writable property or field; edits preserve constructor arguments and unrelated bindings, not conditional projection branches. Removal is omission, not assigning a default. Use the wrapper overload for reusable values containing Raffinert markers.
+For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection, row => row.Total, valueExpression)` and `ExpressionTransforms.RemoveBinding(projection, row => row.Total)`. These are static methods, not native expression extensions. Set requires a direct writable property or field; Remove also supports a readable getter-only collection or nested-member initializer. Compatible narrower value lambdas can be passed directly; edits preserve constructor arguments and unrelated bindings, not conditional projection branches. Removal is omission, not assigning a default. Use the wrapper overload for reusable values containing Raffinert markers.
 
 For several edits, use the same builder in either API:
 
@@ -108,7 +108,7 @@ var detail = summary.Extend(d => new DocumentDetailDto
 var docs = await db.Documents.Select(detail).ToListAsync();
 ```
 
-`Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead.
+`Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead. Direct initializers support assignment, collection-initializer and nested-member bindings; conflicts use the whole binding (no recursive merge or concatenation). Conditional branches must use assignments.
 
 ## Native expression interoperability
 

@@ -23,7 +23,20 @@ public sealed class BindingEditBuilder<TSource, TResult>
     {
         if (member == null) throw new ArgumentNullException(nameof(member));
         if (value == null) throw new ArgumentNullException(nameof(value));
-        var target = ProjectionBindingEditor.GetTarget(member);
+        var target = ProjectionBindingEditor.GetTarget(member, requireWritable: true);
+        _edits.Add((target, _expandValues ? Expr<TSource, TValue>.Create(value).GetExpandedExpression() : value));
+        return this;
+    }
+
+    /// <summary>Adds or replaces a selected member using a compatible, more specifically typed value lambda.</summary>
+    /// <remarks>The exact-type overload is preferred for ordinary lambdas; this overload also accepts pre-built narrower expressions.</remarks>
+    public BindingEditBuilder<TSource, TResult> Set<TMember, TValue>(
+        Expression<Func<TResult, TMember>> member, in Expression<Func<TSource, TValue>> value)
+        where TValue : TMember
+    {
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        var target = ProjectionBindingEditor.GetTarget(member, requireWritable: true);
         _edits.Add((target, _expandValues ? Expr<TSource, TValue>.Create(value).GetExpandedExpression() : value));
         return this;
     }
@@ -35,7 +48,7 @@ public sealed class BindingEditBuilder<TSource, TResult>
     {
         if (member == null) throw new ArgumentNullException(nameof(member));
         if (value == null) throw new ArgumentNullException(nameof(value));
-        var target = ProjectionBindingEditor.GetTarget(member);
+        var target = ProjectionBindingEditor.GetTarget(member, requireWritable: true);
         _edits.Add((target, ExprAdapter.GetExpandedExpression(value)));
         return this;
     }
@@ -44,7 +57,7 @@ public sealed class BindingEditBuilder<TSource, TResult>
     public BindingEditBuilder<TSource, TResult> Remove<TValue>(Expression<Func<TResult, TValue>> member)
     {
         if (member == null) throw new ArgumentNullException(nameof(member));
-        _edits.Add((ProjectionBindingEditor.GetTarget(member), null));
+        _edits.Add((ProjectionBindingEditor.GetTarget(member, requireWritable: false), null));
         return this;
     }
 }

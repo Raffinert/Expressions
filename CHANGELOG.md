@@ -4,7 +4,9 @@
 
 - Added `SetBinding` and `RemoveBinding` to the fluent `IExpr` API and the native static `ExpressionTransforms` API. Edit a single writable result member without constructing a second projection, compiling a delegate, or invoking a value expression.
 - Added `EditBindings` and `BindingEditBuilder<TSource, TResult>` for ordered, heterogeneous `Set`/`Remove` edits with one final initializer construction and no intermediate projection trees.
-- Replacing a binding preserves its position, adding appends it, and removal omits the binding instead of assigning a default value. Constructor arguments and unrelated bindings are preserved; selecting inherited members uses declaration identity.
+- Removal also supports getter-only collection and nested-member bindings. Binding identity resolves virtual overrides and implemented interface properties, while hidden members remain distinct. Compatible pre-built value expressions (e.g. List<T> for IEnumerable<T>) can be supplied directly.
+- `MergeBindings` and `Extend` now preserve whole assignment, collection-initializer and nested-member bindings for direct member initializers. Conflicts select the whole binding; conditional projections still require assignments.
+- Replacing a binding preserves its position, adding appends it, and removal omits the binding instead of assigning a default value. Constructor arguments and unrelated bindings are preserved; selecting inherited members uses contextual member identity.
 
 ## Raffinert.Expressions.EntityFrameworkCore 2.1.3
 

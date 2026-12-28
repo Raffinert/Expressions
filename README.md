@@ -140,7 +140,7 @@ var wrapped = Expr<Document>.Create(summary)
     .RemoveBinding(dto => dto.Name);
 ```
 
-Both APIs are available in Core 2.4.0. Select a direct writable instance property or field (an explicit base-class upcast can select a hidden base member). A direct object initializer or constructor expression is supported, including constructors with arguments. Other shapes, such as conditional projections, are not supported. Removal leaves the constructor/property initializer value intact; it is not assignment to `null` or `default`. When mapping into an existing object, an omitted assignment leaves that member untouched. Be mindful of required-member contracts when removing a binding.
+Both APIs are available in Core 2.4.0. For Set, select a direct writable instance property or field; Remove also accepts readable getter-only collection and nested-member bindings. Base-class and implemented-interface upcasts select the corresponding virtual slot; hidden base and derived members remain distinct. A compatible pre-built value expression returning a more specific type (such as `List<string>` for an `IEnumerable<string>` member) can be passed directly. A direct object initializer or constructor expression is supported, including constructors with arguments. Other shapes, such as conditional projections, are not supported. Removal leaves the constructor/property initializer value intact; it is not assignment to `null` or `default`. When mapping into an existing object, an omitted assignment leaves that member untouched. Be mindful of required-member contracts when removing a binding.
 
 For multiple changes, use `EditBindings` with the type-safe builder. The callback executes once, and edits are applied in order (a removal followed by setting the same member appends it):
 
@@ -176,7 +176,7 @@ var detail = summary.Extend(document => new DocumentDetailDto
 var rows = await db.Documents.Select(detail).ToListAsync();
 ```
 
-`Extend` constructs the derived DTO directly using the existing base member bindings. Both projections need supported parameterless member-initializer shapes. Repeated bindings use `BindingConflictBehavior.UseLast` by default; `UseFirst` and `Throw` are also available. Use `AdaptResult` instead when rebinding to unrelated, structurally compatible destination types.
+`Extend` constructs the derived DTO directly using the existing base member bindings. Both projections need supported parameterless member-initializer shapes. Direct member initializers can include assignments, collection initializers (`Items = { ... }`) and nested member initializers (`Child = { ... }`). Conflicts select the whole binding, not a concatenation or recursive merge. Conditional shapes still require assignments. Repeated bindings use `BindingConflictBehavior.UseLast` by default; `UseFirst` and `Throw` are also available. Use `AdaptResult` instead when rebinding to unrelated, structurally compatible destination types.
 
 ## Transform native expression trees
 

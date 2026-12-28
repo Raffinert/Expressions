@@ -55,7 +55,21 @@ public static class ExpressionTransforms
         return ProjectionBindingEditor.Set(projection, member, value);
     }
 
-    /// <summary>Removes a top-level binding for a selected writable result member.</summary>
+    /// <summary>Adds or replaces a binding from a compatible, more specifically typed value expression.</summary>
+    /// <remarks>The exact-type overload is preferred for ordinary lambdas; use this overload with pre-built narrower expressions.</remarks>
+    public static Expression<Func<TSource, TResult>> SetBinding<TSource, TResult, TMember, TValue>(
+        Expression<Func<TSource, TResult>> projection,
+        Expression<Func<TResult, TMember>> member,
+        in Expression<Func<TSource, TValue>> value)
+        where TValue : TMember
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        return ProjectionBindingEditor.SetCompatible(projection, member, value);
+    }
+
+    /// <summary>Removes a top-level binding for a selected readable result member, including getter-only collections.</summary>
     /// <remarks>
     /// Omission is not assignment to null or default: constructor and property initializers still run.
     /// Required-member contracts are the caller's responsibility. If the binding is absent, the
