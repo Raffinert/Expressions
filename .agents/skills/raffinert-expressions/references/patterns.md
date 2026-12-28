@@ -55,6 +55,43 @@ var rows = await db.Orders.Select(export).ToListAsync();
 
 When `includeAmounts` is false, the final expanded initializer has **no `Total` member assignment**. It is not a SQL ternary, not a `null` assignment, and not a claim that a non-existent `Splice.Select` API exists. `MergeBindings` combines compatible initializer assignments; duplicate destination members use `BindingConflictBehavior.UseLast` by default (`UseFirst`/`Throw` are options).
 
+## Editing a single projected member
+
+Core 2.4.0 provides `SetBinding` and `RemoveBinding` when only one destination member needs a change.
+
+```csharp
+var baseExport = Expr<Order>.Create(order => new OrderExportRow
+{
+    Number = order.Number,
+    Customer = order.Customer.Name,
+    Total = order.Lines.Sum(line => line.Quantity * line.UnitPrice)
+});
+
+var grossTotal = Expr<Order>.Create(order =>
+    (decimal?)order.Lines.Sum(line => line.Quantity * line.UnitPrice * (1m + line.VatRate)));
+
+var export = baseExport;
+if (!includeAmounts)
+    export = export.RemoveBinding(row => row.Total);
+else if (includeVat)
+    export = export.SetBinding(row => row.Total, grossTotal);
+```
+
+The default projection contains the net total. Omitting amounts removes the binding; including VAT replaces it with the gross total; otherwise the original projection is reused.
+
+For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection, row => row.Total, valueExpression)` and `ExpressionTransforms.RemoveBinding(projection, row => row.Total)`. These are static methods, not native expression extensions. Set requires a direct writable property or field; Remove also supports a readable getter-only collection or nested-member initializer. Compatible narrower value lambdas can be passed directly; edits preserve constructor arguments and unrelated bindings, not conditional projection branches. Removal is omission, not assigning a default. Use the wrapper overload for reusable values containing Raffinert markers.
+
+For several edits, use the same builder in either API:
+
+```csharp
+var adjusted = baseExport.EditBindings(b => b
+    .RemoveIf(!includeCustomer, row => row.Customer)
+    .RemoveIf(!includeAmounts, row => row.Total)
+    .SetIf(includeAmounts && includeVat, row => row.Total, grossTotal));
+```
+
+The conditions are evaluated when composing the expression; disabled edits are not registered or expanded. Call `ExpressionTransforms.EditBindings(rawProjection, b => ...)` for native trees. The callback runs once; commands are applied sequentially to one binding list with no intermediate projections. A remove followed by set appends the binding. Passing a reusable `IExpr` value explicitly expands it; native raw lambdas are not expanded.
+
 ## Extending inherited DTO projections
 
 For Core 2.2.0 or later and a `DocumentDetailDto : DocumentSummaryDto` with parameterless constructors:
@@ -75,7 +112,7 @@ var detail = summary.Extend(d => new DocumentDetailDto
 var docs = await db.Documents.Select(detail).ToListAsync();
 ```
 
-`Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead.
+`Extend` preserves the base member bindings, constructs the derived result, and applies the selected `BindingConflictBehavior` (default `UseLast`). For unrelated compatible result types, use `AdaptResult` and `MergeBindings` instead. Direct initializers support assignment, collection-initializer and nested-member bindings; conflicts use the whole binding (no recursive merge or concatenation). Conditional branches must use assignments.
 
 ## Native expression interoperability
 

@@ -40,6 +40,87 @@ public static class MemberInitializationExtensions
         return expression.MergeBindings(Expr<TSource, TResult>.Create(other), conflictBehavior);
     }
 
+    /// <summary>Adds or replaces a top-level result binding using an expanded reusable value expression.</summary>
+    public static Expr<TSource, TResult> SetBinding<TSource, TResult, TValue>(
+        this IExpr<TSource, TResult> expression,
+        Expression<Func<TResult, TValue>> member,
+        IExpr<TSource, TValue> value)
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        return Expr<TSource, TResult>.Create(ExpressionTransforms.SetBinding(
+            ExprAdapter.GetExpandedExpression(expression), member,
+            ExprAdapter.GetExpandedExpression(value)));
+    }
+
+    /// <summary>Adds or replaces a top-level result binding using a lambda.</summary>
+    public static Expr<TSource, TResult> SetBinding<TSource, TResult, TValue>(
+        this IExpr<TSource, TResult> expression,
+        Expression<Func<TResult, TValue>> member,
+        Expression<Func<TSource, TValue>> value)
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        return expression.SetBinding(member, Expr<TSource, TValue>.Create(value));
+    }
+
+    /// <summary>Adds or replaces a binding from a compatible, more specifically typed value lambda.</summary>
+    public static Expr<TSource, TResult> SetBinding<TSource, TResult, TMember, TValue>(
+        this IExpr<TSource, TResult> expression,
+        Expression<Func<TResult, TMember>> member,
+        in Expression<Func<TSource, TValue>> value)
+        where TValue : TMember
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        var expanded = Expr<TSource, TValue>.Create(value).GetExpandedExpression();
+        return Expr<TSource, TResult>.Create(ExpressionTransforms.SetBinding(
+            ExprAdapter.GetExpandedExpression(expression), member, in expanded));
+    }
+
+    /// <summary>Omits a top-level result binding, leaving constructor and property initializers intact.</summary>
+    /// <remarks>If the binding is absent, an existing concrete Expr is returned unchanged.</remarks>
+    public static Expr<TSource, TResult> RemoveBinding<TSource, TResult, TValue>(
+        this IExpr<TSource, TResult> expression,
+        Expression<Func<TResult, TValue>> member)
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        var projection = ExprAdapter.GetExpandedExpression(expression);
+        var edited = ExpressionTransforms.RemoveBinding(projection, member);
+        return ReferenceEquals(projection, edited) && expression is Expr<TSource, TResult> original
+            ? original
+            : Expr<TSource, TResult>.Create(edited);
+    }
+
+    /// <summary>Applies ordered binding edits to an expanded projection in one batch.</summary>
+    /// <remarks>
+    /// The configure callback executes once; value lambdas and reusable values are expanded.
+    /// If no edit is registered, an existing concrete Expr is returned without expanding it.
+    /// An absent-removal-only batch also returns the original concrete Expr, preserving its caches.
+    /// </remarks>
+    public static Expr<TSource, TResult> EditBindings<TSource, TResult>(
+        this IExpr<TSource, TResult> expression,
+        Action<BindingEditBuilder<TSource, TResult>> configure)
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        if (configure == null) throw new ArgumentNullException(nameof(configure));
+        var builder = new BindingEditBuilder<TSource, TResult>(expandValues: true);
+        configure(builder);
+        var original = expression as Expr<TSource, TResult>;
+        if (builder.Edits.Count == 0 && original != null)
+            return original;
+
+        var projection = ExprAdapter.GetExpandedExpression(expression);
+        var edited = ProjectionBindingEditor.Apply(projection, builder.Edits);
+        return ReferenceEquals(projection, edited) && original != null
+            ? original
+            : Expr<TSource, TResult>.Create(edited);
+    }
+
     /// <summary>Extends a base projection with a projection constructing a derived result, with later bindings taking precedence by default.</summary>
     /// <remarks>Both projections must use supported parameterless member-initializer shapes. Inherited members are reused directly rather than rebound by name.</remarks>
     public static Expr<TSource, TDerived> Extend<TSource, TResult, TDerived>(

@@ -43,19 +43,22 @@ internal static class ProjectionBindingMerger
         else
             EnsureCompatibleConstruction(firstShape.Creation, secondShape.Creation);
 
+        var creation = extendResult ? secondShape.Creation : firstShape.Creation;
         var ordered = new List<MemberInfo>(firstShape.Order);
-        var expressions = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
+        var merged = new Dictionary<MemberInfo, MemberBinding>(new MemberIdentityComparer(creation.Type));
         foreach (var member in firstShape.Order)
         {
-            expressions.Add(member, firstShape.Assignments[member]);
+            if (merged.ContainsKey(member))
+                throw new InvalidOperationException($"The first projection binds member '{member.Name}' more than once on the constructed result.");
+            merged.Add(member, firstShape.Bindings[member]);
         }
 
         foreach (var member in secondShape.Order)
         {
-            if (!expressions.ContainsKey(member))
+            if (!merged.ContainsKey(member))
             {
                 ordered.Add(member);
-                expressions.Add(member, secondShape.Assignments[member]);
+                merged.Add(member, secondShape.Bindings[member]);
                 continue;
             }
 
@@ -64,7 +67,7 @@ internal static class ProjectionBindingMerger
                 case BindingConflictBehavior.UseFirst:
                     break;
                 case BindingConflictBehavior.UseLast:
-                    expressions[member] = secondShape.Assignments[member];
+                    merged[member] = secondShape.Bindings[member];
                     break;
                 case BindingConflictBehavior.Throw:
                     throw new InvalidOperationException(
@@ -72,9 +75,10 @@ internal static class ProjectionBindingMerger
             }
         }
 
-        var bindings = ordered.ConvertAll(MemberBinding (member) =>
-            Expression.Bind(member, expressions[member]));
-        var body = Expression.MemberInit(extendResult ? secondShape.Creation : firstShape.Creation, bindings);
+        // Conflicts replace whole bindings, not just their value expressions. List
+        // and nested-member initializers retain their original elements/sub-bindings.
+        var bindings = ordered.ConvertAll(member => merged[member]);
+        var body = Expression.MemberInit(creation, bindings);
         return Expression.Lambda<Func<TIn, TOut>>(body, firstExpression.Parameters);
     }
 
@@ -82,27 +86,21 @@ internal static class ProjectionBindingMerger
     {
         if (body is MemberInitExpression memberInit)
         {
-            var assignments = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
+            var bindings = new Dictionary<MemberInfo, MemberBinding>(new MemberIdentityComparer(memberInit.NewExpression.Type));
             var order = new List<MemberInfo>();
             foreach (var binding in memberInit.Bindings)
             {
-                if (binding is not MemberAssignment assignment)
-                {
-                    throw new NotSupportedException(
-                        $"MergeBindings supports MemberAssignment bindings only; member '{binding.Member.Name}' uses '{binding.BindingType}'.");
-                }
-
-                if (assignments.ContainsKey(binding.Member))
+                if (bindings.ContainsKey(binding.Member))
                 {
                     throw new InvalidOperationException(
                         $"The {side} projection binds member '{binding.Member.Name}' more than once.");
                 }
 
                 order.Add(binding.Member);
-                assignments.Add(binding.Member, assignment.Expression);
+                bindings.Add(binding.Member, binding);
             }
 
-            return new ProjectionShape(memberInit.NewExpression, order, assignments);
+            return new ProjectionShape(memberInit.NewExpression, order, bindings);
         }
 
         if (body is ConditionalExpression conditional)
@@ -136,27 +134,34 @@ internal static class ProjectionBindingMerger
         }
 
         var reference = trueShape ?? falseShape!;
-        var assignments = new Dictionary<MemberInfo, Expression>(MemberIdentityComparer.Instance);
+        var bindings = new Dictionary<MemberInfo, MemberBinding>(new MemberIdentityComparer(creation.Type));
         foreach (var member in reference.Order)
         {
+            // A condition can select an assignment value. It cannot generally select
+            // an arbitrary sequence of Add calls or nested setter calls, particularly
+            // when one branch is null/default. Do not silently change that behavior.
             var memberType = GetMemberType(member);
             var ifTrue = trueShape != null
-                ? trueShape.Assignments[member]
+                ? GetConditionalAssignment(trueShape.Bindings[member], side).Expression
                 : Expression.Default(memberType);
             var ifFalse = falseShape != null
-                ? falseShape.Assignments[member]
+                ? GetConditionalAssignment(falseShape.Bindings[member], side).Expression
                 : Expression.Default(memberType);
-            assignments.Add(member, Expression.Condition(conditional.Test, ifTrue, ifFalse));
+            bindings.Add(member, Expression.Bind(member, Expression.Condition(conditional.Test, ifTrue, ifFalse, memberType)));
         }
 
-        return new ProjectionShape(creation, reference.Order, assignments);
+        return new ProjectionShape(creation, reference.Order, bindings);
     }
+
+    private static MemberAssignment GetConditionalAssignment(MemberBinding binding, string side) =>
+        binding as MemberAssignment ?? throw new NotSupportedException(
+            $"MergeBindings supports MemberAssignment bindings only inside conditional branches; the {side} member '{binding.Member.Name}' uses '{binding.BindingType}'.");
 
     private static void EnsureSameMembers(ProjectionShape first, ProjectionShape second, string side)
     {
         foreach (var member in first.Order)
         {
-            if (!second.Assignments.ContainsKey(member))
+            if (!second.Bindings.ContainsKey(member))
             {
                 throw new InvalidOperationException(
                     $"Projection branches bind incompatible members: the {side} false branch is missing '{member.Name}'.");
@@ -165,7 +170,7 @@ internal static class ProjectionBindingMerger
 
         foreach (var member in second.Order)
         {
-            if (!first.Assignments.ContainsKey(member))
+            if (!first.Bindings.ContainsKey(member))
             {
                 throw new InvalidOperationException(
                     $"Projection branches bind incompatible members: the {side} true branch is missing '{member.Name}'.");
@@ -216,33 +221,15 @@ internal static class ProjectionBindingMerger
     private static bool IsNullOrDefault(Expression expression) =>
         expression is DefaultExpression || expression is ConstantExpression { Value: null };
 
-    // Reflection can return different MemberInfo instances for the same inherited
-    // member depending on ReflectedType. Identify the actual declaration instead,
-    // retaining the declaring type to distinguish constructed generic types.
-    private sealed class MemberIdentityComparer : IEqualityComparer<MemberInfo>
-    {
-        public static readonly MemberIdentityComparer Instance = new();
-
-        public bool Equals(MemberInfo? x, MemberInfo? y) =>
-            ReferenceEquals(x, y) ||
-            (x != null && y != null &&
-             x.DeclaringType == y.DeclaringType &&
-             x.Module.Equals(y.Module) &&
-             x.MetadataToken == y.MetadataToken);
-
-        public int GetHashCode(MemberInfo member) =>
-            (member.DeclaringType, member.Module, member.MetadataToken).GetHashCode();
-    }
-
     private sealed class ProjectionShape(
         NewExpression creation,
         List<MemberInfo> order,
-        Dictionary<MemberInfo, Expression> assignments)
+        Dictionary<MemberInfo, MemberBinding> bindings)
     {
         public NewExpression Creation { get; } = creation;
 
         public List<MemberInfo> Order { get; } = order;
 
-        public Dictionary<MemberInfo, Expression> Assignments { get; } = assignments;
+        public Dictionary<MemberInfo, MemberBinding> Bindings { get; } = bindings;
     }
 }

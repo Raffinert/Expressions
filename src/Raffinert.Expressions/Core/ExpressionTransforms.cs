@@ -6,7 +6,8 @@ namespace Raffinert.Expressions;
 /// <remarks>
 /// These methods take and return native expression trees without creating an Expr wrapper,
 /// expanding Raffinert invocation markers, or compiling delegates. Supply already-expanded
-/// inputs when composing expressions that contain such markers.
+/// inputs when composing expressions that contain such markers. The EditBindings builder also
+/// accepts explicitly supplied IExpr values, which opt into expansion for those values only.
 /// The shape requirements and binding-conflict semantics are the same as the corresponding Expr operations.
 /// </remarks>
 public static class ExpressionTransforms
@@ -35,6 +36,69 @@ public static class ExpressionTransforms
         if (first == null) throw new ArgumentNullException(nameof(first));
         if (second == null) throw new ArgumentNullException(nameof(second));
         return ProjectionBindingMerger.Merge(first, second, conflictBehavior);
+    }
+
+    /// <summary>Adds or replaces a top-level binding for a selected writable result member.</summary>
+    /// <remarks>
+    /// The projection must directly construct its result with a member initializer or constructor.
+    /// Existing bindings keep their order; a new binding is appended. The value's source parameter
+    /// is rebound without invoking or compiling the value expression.
+    /// </remarks>
+    public static Expression<Func<TSource, TResult>> SetBinding<TSource, TResult, TValue>(
+        Expression<Func<TSource, TResult>> projection,
+        Expression<Func<TResult, TValue>> member,
+        Expression<Func<TSource, TValue>> value)
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        return ProjectionBindingEditor.Set(projection, member, value);
+    }
+
+    /// <summary>Adds or replaces a binding from a compatible, more specifically typed value expression.</summary>
+    /// <remarks>The exact-type overload is preferred for ordinary lambdas; use this overload with pre-built narrower expressions.</remarks>
+    public static Expression<Func<TSource, TResult>> SetBinding<TSource, TResult, TMember, TValue>(
+        Expression<Func<TSource, TResult>> projection,
+        Expression<Func<TResult, TMember>> member,
+        in Expression<Func<TSource, TValue>> value)
+        where TValue : TMember
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        return ProjectionBindingEditor.SetCompatible(projection, member, value);
+    }
+
+    /// <summary>Removes a top-level binding for a selected readable result member, including getter-only collections.</summary>
+    /// <remarks>
+    /// Omission is not assignment to null or default: constructor and property initializers still run.
+    /// Required-member contracts are the caller's responsibility. If the binding is absent, the
+    /// original projection is returned. The constructor and unrelated bindings are preserved.
+    /// </remarks>
+    public static Expression<Func<TSource, TResult>> RemoveBinding<TSource, TResult, TValue>(
+        Expression<Func<TSource, TResult>> projection,
+        Expression<Func<TResult, TValue>> member)
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (member == null) throw new ArgumentNullException(nameof(member));
+        return ProjectionBindingEditor.Remove(projection, member);
+    }
+
+    /// <summary>Applies a batch of ordered, type-safe binding edits to a native projection.</summary>
+    /// <remarks>
+    /// The configure callback executes once. Edits follow SetBinding and RemoveBinding semantics;
+    /// the initializer is constructed only once. Raw value lambdas are not expanded.
+    /// An empty batch or a batch containing only absent removals returns the original projection.
+    /// </remarks>
+    public static Expression<Func<TSource, TResult>> EditBindings<TSource, TResult>(
+        Expression<Func<TSource, TResult>> projection,
+        Action<BindingEditBuilder<TSource, TResult>> configure)
+    {
+        if (projection == null) throw new ArgumentNullException(nameof(projection));
+        if (configure == null) throw new ArgumentNullException(nameof(configure));
+        var builder = new BindingEditBuilder<TSource, TResult>(expandValues: false);
+        configure(builder);
+        return ProjectionBindingEditor.Apply(projection, builder.Edits);
     }
 
     /// <summary>Extends a base projection with a derived member initializer.</summary>

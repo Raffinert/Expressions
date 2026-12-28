@@ -1,5 +1,23 @@
 # Changelog
 
+## Raffinert.Expressions 2.4.0
+
+- Added `SetBinding` and `RemoveBinding` to the fluent `IExpr` API and the native static `ExpressionTransforms` API. Edit a single writable result member without constructing a second projection, compiling a delegate, or invoking a value expression.
+- No-op removal and batch binding edits return the original concrete `Expr`, preserving its expansion, evaluation and update caches; an empty batch skips base expansion.
+- Added conditional `SetIf` and `RemoveIf` builder operations. Disabled operations do not validate or expand the value, or register an edit.
+- Added `EditBindings` and `BindingEditBuilder<TSource, TResult>` for ordered, heterogeneous `Set`/`Remove` edits with one final initializer construction and no intermediate projection trees.
+- Removal also supports getter-only collection and nested-member bindings. Binding identity resolves virtual overrides and implemented interface properties, while hidden members remain distinct. Compatible pre-built value expressions (e.g. List<T> for IEnumerable<T>) can be supplied directly.
+- `MergeBindings` and `Extend` now preserve whole assignment, collection-initializer and nested-member bindings for direct member initializers. Conflicts select the whole binding; conditional projections still require assignments.
+- Replacing a binding preserves its position, adding appends it, and removal omits the binding instead of assigning a default value. Constructor arguments and unrelated bindings are preserved; selecting inherited members uses contextual member identity.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.1.3
+
+- Updated the minimum Core dependency to 2.4.0. EF Core compatibility is unchanged.
+
+## Raffinert.Expressions.QuerySyntax 2.0.3
+
+- Updated the minimum Core dependency to 2.4.0.
+
 ## Raffinert.Expressions 2.3.0
 
 - Added the public static `ExpressionTransforms` API for structural source/result adaptation, binding merges and derived DTO extension of native `Expression<Func<...>>` trees, without creating an `Expr` wrapper.

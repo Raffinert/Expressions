@@ -251,6 +251,148 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BindingEditsTranslateLikeHandwrittenProjection()
+    {
+        Expression<Func<DbProduct, ProductRow>> original = product => new ProductRow
+        {
+            Id = product.Id,
+            Name = product.Name,
+            Category = product.Category == null ? null : new CategoryRow { Name = product.Category.Name }
+        };
+        Expression<Func<DbProduct, ProductRow>> expected = product => new ProductRow
+        {
+            Id = product.Id + 100,
+            Name = product.Name,
+            IsExpensive = product.PriceCents > 1000
+        };
+        var native = ExpressionTransforms.SetBinding(original, row => row.Id, product => product.Id + 100);
+        native = ExpressionTransforms.SetBinding(native, row => row.IsExpensive, product => product.PriceCents > 1000);
+        native = ExpressionTransforms.RemoveBinding(native, row => row.Category);
+        var expensive = Expr<DbProduct>.Create(product => product.PriceCents > 1000);
+        var wrapped = Expr<DbProduct>.Create(original)
+            .SetBinding(row => row.Id, product => product.Id + 100)
+            .SetBinding(row => row.IsExpensive, expensive)
+            .RemoveBinding(row => row.Category);
+
+        var baseline = _db.Products.Select(expected).OrderBy(row => row.Id);
+        var rawQuery = _db.Products.Select(native).OrderBy(row => row.Id);
+        var wrappedQuery = _db.Products.Select(wrapped).OrderBy(row => row.Id);
+        Assert.Equal(baseline.ToQueryString(), rawQuery.ToQueryString());
+        Assert.Equal(baseline.ToQueryString(), wrappedQuery.ToQueryString());
+        Assert.DoesNotContain("JOIN", rawQuery.ToQueryString());
+        var expectedRows = await baseline.ToArrayAsync();
+        var rawRows = await rawQuery.ToArrayAsync();
+        var wrappedRows = await wrappedQuery.ToArrayAsync();
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            rawRows.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            wrappedRows.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.All(rawRows, row => Assert.Null(row.Category));
+        Assert.All(wrappedRows, row => Assert.Null(row.Category));
+    }
+
+    [Fact]
+    public async Task BatchBindingEditsTranslateLikeHandwrittenProjection()
+    {
+        Expression<Func<DbProduct, ProductRow>> original = product => new ProductRow
+        {
+            Id = product.Id,
+            Name = product.Name,
+            Category = product.Category == null ? null : new CategoryRow { Name = product.Category.Name }
+        };
+        Expression<Func<DbProduct, ProductRow>> expected = product => new ProductRow
+        {
+            Id = product.Id,
+            IsExpensive = product.PriceCents > 1000
+        };
+        var native = ExpressionTransforms.EditBindings(original, b => b
+            .Remove(row => row.Name)
+            .Remove(row => row.Category)
+            .Set(row => row.IsExpensive, product => product.PriceCents > 1000));
+        var expensive = Expr<DbProduct>.Create(product => product.PriceCents > 1000);
+        var wrapped = Expr<DbProduct>.Create(original).EditBindings(b => b
+            .Remove(row => row.Name)
+            .Remove(row => row.Category)
+            .Set(row => row.IsExpensive, expensive));
+
+        var baseline = _db.Products.Select(expected).OrderBy(row => row.Id);
+        var rawQuery = _db.Products.Select(native).OrderBy(row => row.Id);
+        var wrappedQuery = _db.Products.Select(wrapped).OrderBy(row => row.Id);
+        var sql = rawQuery.ToQueryString();
+        Assert.Equal(baseline.ToQueryString(), sql);
+        Assert.Equal(sql, wrappedQuery.ToQueryString());
+        Assert.DoesNotContain("JOIN", sql);
+        Assert.DoesNotContain("\"p\".\"Name\"", sql);
+        var expectedRows = await baseline.ToArrayAsync();
+        var results = await rawQuery.ToArrayAsync();
+        var wrappedRows = await wrappedQuery.ToArrayAsync();
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            results.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            wrappedRows.Select(row => (row.Id, row.Name, row.IsExpensive)));
+        Assert.All(results, row => Assert.Null(row.Category));
+        Assert.All(wrappedRows, row => Assert.Null(row.Category));
+    }
+
+    [Fact]
+    public async Task CompatibleCollectionValueTranslatesLikeHandwrittenProjection()
+    {
+        Expression<Func<DbCategory, CategoryNamesRow>> original = category => new CategoryNamesRow
+        {
+            Id = category.Id
+        };
+        Expression<Func<DbCategory, List<string>>> names = category =>
+            category.Products.OrderBy(product => product.Id).Select(product => product.Name).ToList();
+        Expression<Func<DbCategory, CategoryNamesRow>> expected = category => new CategoryNamesRow
+        {
+            Id = category.Id,
+            Names = category.Products.OrderBy(product => product.Id).Select(product => product.Name).ToList()
+        };
+
+        var native = ExpressionTransforms.SetBinding(original, row => row.Names, names);
+        var wrapped = Expr<DbCategory>.Create(original).EditBindings(b => b.Set(row => row.Names, names));
+        var baseline = _db.Categories.Select(expected).OrderBy(row => row.Id);
+        var rawQuery = _db.Categories.Select(native).OrderBy(row => row.Id);
+        var wrappedQuery = _db.Categories.Select(wrapped).OrderBy(row => row.Id);
+        Assert.Equal(baseline.ToQueryString(), rawQuery.ToQueryString());
+        Assert.Equal(baseline.ToQueryString(), wrappedQuery.ToQueryString());
+        var expectedRows = await baseline.ToArrayAsync();
+        var rawRows = await rawQuery.ToArrayAsync();
+        var wrappedRows = await wrappedQuery.ToArrayAsync();
+        Assert.Equal(Assert.Single(expectedRows).Names, Assert.Single(rawRows).Names);
+        Assert.Equal(Assert.Single(expectedRows).Names, Assert.Single(wrappedRows).Names);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConditionalBindingEditsChangeSqlShapeWithoutCase(bool includeDetails)
+    {
+        Expression<Func<DbProduct, ProductRow>> basis = product => new ProductRow
+        {
+            Id = product.Id,
+            Name = product.Name
+        };
+        var edited = ExpressionTransforms.EditBindings(basis, b => b
+            .SetIf(includeDetails, row => row.IsExpensive, product => product.PriceCents > 1000)
+            .RemoveIf(!includeDetails, row => row.Name));
+        Expression<Func<DbProduct, ProductRow>> expected = includeDetails
+            ? product => new ProductRow { Id = product.Id, Name = product.Name, IsExpensive = product.PriceCents > 1000 }
+            : product => new ProductRow { Id = product.Id };
+        var actualQuery = _db.Products.Select(edited).OrderBy(row => row.Id);
+        var expectedQuery = _db.Products.Select(expected).OrderBy(row => row.Id);
+        var sql = actualQuery.ToQueryString();
+        Assert.Equal(expectedQuery.ToQueryString(), sql);
+        Assert.DoesNotContain("CASE", sql);
+        Assert.Equal(includeDetails, sql.Contains("PriceCents"));
+        Assert.Equal(includeDetails, sql.Contains("\"Name\""));
+        var actual = await actualQuery.ToArrayAsync();
+        var expectedRows = await expectedQuery.ToArrayAsync();
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            actual.Select(row => (row.Id, row.Name, row.IsExpensive)));
+    }
+
+    [Fact]
     public async Task StructuralAdaptationTranslates()
     {
         var condition = Expr<StructuralDbProduct>.Create(product =>
@@ -527,6 +669,12 @@ public class ProductSummaryRow
 public sealed class ProductDetailRow : ProductSummaryRow
 {
     public bool IsExpensive { get; set; }
+}
+
+public sealed class CategoryNamesRow
+{
+    public int Id { get; set; }
+    public IEnumerable<string> Names { get; set; } = Array.Empty<string>();
 }
 
 public sealed class CategoryRow
