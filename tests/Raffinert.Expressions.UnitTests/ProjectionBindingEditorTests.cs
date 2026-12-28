@@ -312,6 +312,73 @@ public class ProjectionBindingEditorTests
         public LambdaExpression GetExpandedLambdaExpression() => throw new InvalidOperationException("Must not expand.");
     }
 
+    [Fact]
+    public void EmptyAndDisabledBatchesReturnOriginalWrapperWithoutExpandingIt()
+    {
+        var original = new CountingProjection();
+        IExpr<int, Row> interfaceView = original;
+        var calls = 0;
+
+        Assert.Same(original, interfaceView.EditBindings(_ => calls++));
+        Assert.Same(original, interfaceView.EditBindings(b => b
+            .SetIf(false, row => row.Score, new ThrowOnExpansion())
+            .RemoveIf(false, row => row.Id)));
+        Assert.Equal(1, calls);
+        Assert.Equal(0, original.Reads);
+    }
+
+    [Fact]
+    public void AbsentRemovalPreservesWrapperAndAllExistingCaches()
+    {
+        var original = new CountingProjection();
+        Assert.Equal(7, original.Invoke(7).Id);
+        var expanded = original.GetExpandedExpression();
+        var update = original.GetMapToExistingAction();
+
+        Assert.Same(original, original.RemoveBinding(row => row.Score));
+        Assert.Same(original, original.EditBindings(b => b
+            .Remove(row => row.Score)
+            .RemoveIf(true, row => row.Name)));
+        Assert.Same(expanded, original.GetExpandedExpression());
+        Assert.Same(update, original.GetMapToExistingAction());
+        Assert.Equal(1, original.Reads);
+
+        var changed = original.EditBindings(b => b.Set(row => row.Score, value => value * 2));
+        Assert.NotSame(original, changed);
+        Assert.Equal(14, changed.Invoke(7).Score);
+        Assert.Equal(-1, original.Invoke(7).Score);
+    }
+
+    [Fact]
+    public void NoOpExternalIExprStillReturnsCompatibleConcreteWrapper()
+    {
+        IExpr<int, Row> external = new ExternalProjection();
+        var result = external.EditBindings(_ => { });
+        Assert.IsAssignableFrom<Expr<int, Row>>(result);
+        Assert.Equal(7, result.Invoke(7).Id);
+        var removed = external.RemoveBinding(row => row.Score);
+        Assert.Equal(-1, removed.Invoke(7).Score);
+    }
+
+    private sealed class CountingProjection : Expr<int, Row>
+    {
+        private readonly Expression<Func<int, Row>> _projection = id => new Row { Id = id };
+        public int Reads { get; private set; }
+
+        public override Expression<Func<int, Row>> GetExpression()
+        {
+            Reads++;
+            return _projection;
+        }
+    }
+
+    private sealed class ExternalProjection : IExpr<int, Row>
+    {
+        public Row Invoke(int value) => new() { Id = value };
+        public LambdaExpression GetExpandedLambdaExpression() =>
+            (Expression<Func<int, Row>>)(value => new Row { Id = value });
+    }
+
     private static (int, string, int) Values(Row row) => (row.Id, row.Name, row.Score);
 
     public sealed class Row

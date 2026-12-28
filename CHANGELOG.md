@@ -3,6 +3,7 @@
 ## Raffinert.Expressions 2.4.0
 
 - Added `SetBinding` and `RemoveBinding` to the fluent `IExpr` API and the native static `ExpressionTransforms` API. Edit a single writable result member without constructing a second projection, compiling a delegate, or invoking a value expression.
+- No-op removal and batch binding edits return the original concrete `Expr`, preserving its expansion, evaluation and update caches; an empty batch skips base expansion.
 - Added conditional `SetIf` and `RemoveIf` builder operations. Disabled operations do not validate or expand the value, or register an edit.
 - Added `EditBindings` and `BindingEditBuilder<TSource, TResult>` for ordered, heterogeneous `Set`/`Remove` edits with one final initializer construction and no intermediate projection trees.
 - Removal also supports getter-only collection and nested-member bindings. Binding identity resolves virtual overrides and implemented interface properties, while hidden members remain distinct. Compatible pre-built value expressions (e.g. List<T> for IEnumerable<T>) can be supplied directly.

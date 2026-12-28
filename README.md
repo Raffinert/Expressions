@@ -156,7 +156,7 @@ var nativeBatch = ExpressionTransforms.EditBindings(summary, b => b
 
 Use `SetIf(condition, member, value)` and `RemoveIf(condition, member)` to conditionally register edits when building the projection. A false condition skips validation and expansion of that edit; it is not a SQL conditional.
 
-This constructs a single final initializer regardless of the number of edits; no intermediate projections are built. An empty or absent-removal-only native batch returns the original expression. The fluent API expands value lambdas, while the native API preserves raw value trees. Explicitly supplying an `IExpr` value opts into expansion of that value in either builder.
+This constructs a single final initializer regardless of the number of edits; no intermediate projections are built. An empty or absent-removal-only batch returns the original native expression or concrete `Expr`, preserving the latter's caches; an empty fluent batch does not expand the original `Expr`. The fluent API expands value lambdas, while the native API preserves raw value trees. Explicitly supplying an `IExpr` value opts into expansion of that value in either builder.
 
 ## Extend a base projection
 
