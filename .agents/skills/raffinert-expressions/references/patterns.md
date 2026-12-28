@@ -60,29 +60,38 @@ When `includeAmounts` is false, the final expanded initializer has **no `Total` 
 Core 2.4.0 provides `SetBinding` and `RemoveBinding` when only one destination member needs a change.
 
 ```csharp
-var export = Expr<Order>.Create(order => new OrderExportRow
+var baseExport = Expr<Order>.Create(order => new OrderExportRow
 {
     Number = order.Number,
     Customer = order.Customer.Name,
     Total = order.Lines.Sum(line => line.Quantity * line.UnitPrice)
 });
-if (includeAmounts)
-    export = export.SetBinding(row => row.Total,
-        order => (decimal?)order.Lines.Sum(line => line.Quantity * line.UnitPrice * (1m + line.VatRate)));
-else
+
+var grossTotal = Expr<Order>.Create(order =>
+    (decimal?)order.Lines.Sum(line => line.Quantity * line.UnitPrice * (1m + line.VatRate)));
+
+var export = baseExport;
+if (!includeAmounts)
     export = export.RemoveBinding(row => row.Total);
+else if (includeVat)
+    export = export.SetBinding(row => row.Total, grossTotal);
 ```
+
+The default projection contains the net total. Omitting amounts removes the binding; including VAT replaces it with the gross total; otherwise the original projection is reused.
 
 For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection, row => row.Total, valueExpression)` and `ExpressionTransforms.RemoveBinding(projection, row => row.Total)`. These are static methods, not native expression extensions. Set requires a direct writable property or field; Remove also supports a readable getter-only collection or nested-member initializer. Compatible narrower value lambdas can be passed directly; edits preserve constructor arguments and unrelated bindings, not conditional projection branches. Removal is omission, not assigning a default. Use the wrapper overload for reusable values containing Raffinert markers.
 
 For several edits, use the same builder in either API:
 
 ```csharp
-var adjusted = export.EditBindings(b =>
+var adjusted = baseExport.EditBindings(b =>
 {
-    b.Set(row => row.Customer, order => order.Customer.Name + " (export)");
+    if (!includeCustomer)
+        b.Remove(row => row.Customer);
     if (!includeAmounts)
         b.Remove(row => row.Total);
+    else if (includeVat)
+        b.Set(row => row.Total, grossTotal);
 });
 ```
 
