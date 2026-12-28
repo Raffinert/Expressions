@@ -53,6 +53,23 @@ public sealed class BindingEditBuilder<TSource, TResult>
         return this;
     }
 
+    /// <summary>Adds or replaces a binding only when condition is true.</summary>
+    /// <remarks>A false condition does not validate or expand the supplied expressions, or register an edit.</remarks>
+    public BindingEditBuilder<TSource, TResult> SetIf<TValue>(
+        bool condition, Expression<Func<TResult, TValue>> member, Expression<Func<TSource, TValue>> value) =>
+        condition ? Set(member, value) : this;
+
+    /// <summary>Adds or replaces a binding from a compatible narrower value lambda only when condition is true.</summary>
+    public BindingEditBuilder<TSource, TResult> SetIf<TMember, TValue>(
+        bool condition, Expression<Func<TResult, TMember>> member, in Expression<Func<TSource, TValue>> value)
+        where TValue : TMember =>
+        condition ? Set(member, in value) : this;
+
+    /// <summary>Adds or replaces a binding from a reusable value expression only when condition is true.</summary>
+    public BindingEditBuilder<TSource, TResult> SetIf<TValue>(
+        bool condition, Expression<Func<TResult, TValue>> member, IExpr<TSource, TValue> value) =>
+        condition ? Set(member, value) : this;
+
     /// <summary>Omits the selected member's binding; removing an absent binding has no effect.</summary>
     public BindingEditBuilder<TSource, TResult> Remove<TValue>(Expression<Func<TResult, TValue>> member)
     {
@@ -60,4 +77,10 @@ public sealed class BindingEditBuilder<TSource, TResult>
         _edits.Add((ProjectionBindingEditor.GetTarget(member, requireWritable: false), null));
         return this;
     }
+
+    /// <summary>Omits the selected member's binding only when condition is true.</summary>
+    /// <remarks>A false condition does not validate the selector or register an edit.</remarks>
+    public BindingEditBuilder<TSource, TResult> RemoveIf<TValue>(
+        bool condition, Expression<Func<TResult, TValue>> member) =>
+        condition ? Remove(member) : this;
 }

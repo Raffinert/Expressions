@@ -243,6 +243,75 @@ public class ProjectionBindingEditorTests
         Assert.Equal(-1, original.Compile()(7).Score);
     }
 
+    [Fact]
+    public void ConditionalEditsAreOrderedAndAllDisabledNativeEditsAreNoOps()
+    {
+        Expression<Func<int, Row>> basis = id => new Row { Id = id, Name = "initial", Score = id };
+        var skipped = ExpressionTransforms.EditBindings(basis, b => b
+            .SetIf(false, row => row.Id, value => value + 100)
+            .RemoveIf(false, row => row.Name));
+        Assert.Same(basis, skipped);
+
+        var edited = Expr<int>.Create(basis).EditBindings(b => b
+            .SetIf(true, row => row.Score, value => value * 2)
+            .SetIf(false, row => row.Score, value => value * 3)
+            .RemoveIf(true, row => row.Name)
+            .RemoveIf(false, row => row.Id));
+        Assert.Equal((7, "constructor", 14), Values(edited.Invoke(7)));
+        Assert.Equal((7, "initial", 7), Values(basis.Compile()(7)));
+    }
+
+    [Fact]
+    public void ConditionalEditsSkipValidationAndExpansionWhenDisabled()
+    {
+        Expression<Func<int, Row>> basis = id => new Row { Id = id };
+        var failing = new ThrowOnExpansion();
+        var native = ExpressionTransforms.EditBindings(basis, b => b
+            .SetIf(false, row => row.Score, failing)
+            .SetIf(false, row => row.ReadOnly, value => value)
+            .RemoveIf(false, row => row.Name.Length)
+            .RemoveIf<int>(false, null!));
+        Assert.Same(basis, native);
+
+        var wrapped = Expr<int>.Create(basis).EditBindings(b => b
+            .SetIf(false, row => row.Score, failing)
+            .SetIf(false, row => row.Score, (Expression<Func<int, int>>)null!)
+            .RemoveIf(false, row => row.Name.Length));
+        Assert.Equal((7, "constructor", -1), Values(wrapped.Invoke(7)));
+        Assert.Throws<InvalidOperationException>(() => ExpressionTransforms.EditBindings(basis,
+            b => b.SetIf(true, row => row.Score, failing)));
+        Assert.Throws<ArgumentException>(() => ExpressionTransforms.EditBindings(basis,
+            b => b.RemoveIf(true, row => row.Name.Length)));
+    }
+
+    [Fact]
+    public void ConditionalSetSupportsCompatibleAndReusableValues()
+    {
+        Expression<Func<int, BindingInteropRegressionTests.ValueRow>> basis =
+            id => new BindingInteropRegressionTests.ValueRow { Id = id };
+        Expression<Func<int, List<string>>> names = value => new List<string> { value.ToString() };
+        var increment = Expr<int>.Create(value => value + 1);
+        var native = ExpressionTransforms.EditBindings(basis, b => b
+            .SetIf(true, row => row.Names, names)
+            .SetIf(false, row => row.Id, increment)
+            .RemoveIf(false, row => row.Names));
+        var fluent = Expr<int>.Create(basis).EditBindings(b => b
+            .SetIf(true, row => row.Names, names)
+            .SetIf(true, row => row.Id, increment)
+            .SetIf(true, row => row.Text, _ => null));
+        Assert.Equal(new[] { "7" }, native.Compile()(7).Names);
+        Assert.Equal(7, native.Compile()(7).Id);
+        Assert.Equal(new[] { "7" }, fluent.Invoke(7).Names);
+        Assert.Equal(8, fluent.Invoke(7).Id);
+        Assert.Null(fluent.Invoke(7).Text);
+    }
+
+    private sealed class ThrowOnExpansion : IExpr<int, int>
+    {
+        public int Invoke(int value) => throw new InvalidOperationException("Must not invoke.");
+        public LambdaExpression GetExpandedLambdaExpression() => throw new InvalidOperationException("Must not expand.");
+    }
+
     private static (int, string, int) Values(Row row) => (row.Id, row.Name, row.Score);
 
     public sealed class Row

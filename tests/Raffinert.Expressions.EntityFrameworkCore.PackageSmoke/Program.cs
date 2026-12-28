@@ -49,8 +49,9 @@ Check(editedRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { 
     "native binding edits available through the adapter's Core dependency");
 
 var batchDetail = ExpressionTransforms.EditBindings(nativeDetail, b => b
-    .Set(row => row.Id, row => row.Id + 200)
-    .Remove(row => row.IsHighValue));
+    .SetIf(true, row => row.Id, row => row.Id + 200)
+    .SetIf(false, row => row.Id, row => row.Id + 300)
+    .RemoveIf(true, row => row.IsHighValue));
 var batchRows = await db.Rows.Select(batchDetail).OrderBy(row => row.Id).ToArrayAsync();
 Check(batchRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (201, false), (202, false) }),
     "native EditBindings available through the adapter's Core dependency");

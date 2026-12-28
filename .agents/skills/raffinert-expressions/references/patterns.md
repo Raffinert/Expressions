@@ -84,18 +84,13 @@ For an ordinary typed expression use `ExpressionTransforms.SetBinding(projection
 For several edits, use the same builder in either API:
 
 ```csharp
-var adjusted = baseExport.EditBindings(b =>
-{
-    if (!includeCustomer)
-        b.Remove(row => row.Customer);
-    if (!includeAmounts)
-        b.Remove(row => row.Total);
-    else if (includeVat)
-        b.Set(row => row.Total, grossTotal);
-});
+var adjusted = baseExport.EditBindings(b => b
+    .RemoveIf(!includeCustomer, row => row.Customer)
+    .RemoveIf(!includeAmounts, row => row.Total)
+    .SetIf(includeAmounts && includeVat, row => row.Total, grossTotal));
 ```
 
-Call `ExpressionTransforms.EditBindings(rawProjection, b => ...)` for native trees. The callback runs once; commands are applied sequentially to one binding list with no intermediate projections. A remove followed by set appends the binding. Passing a reusable `IExpr` value explicitly expands it; native raw lambdas are not expanded.
+The conditions are evaluated when composing the expression; disabled edits are not registered or expanded. Call `ExpressionTransforms.EditBindings(rawProjection, b => ...)` for native trees. The callback runs once; commands are applied sequentially to one binding list with no intermediate projections. A remove followed by set appends the binding. Passing a reusable `IExpr` value explicitly expands it; native raw lambdas are not expanded.
 
 ## Extending inherited DTO projections
 

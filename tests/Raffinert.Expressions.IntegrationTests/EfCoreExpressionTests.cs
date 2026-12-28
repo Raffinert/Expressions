@@ -363,6 +363,35 @@ public sealed class EfCoreExpressionTests : IAsyncLifetime
         Assert.Equal(Assert.Single(expectedRows).Names, Assert.Single(wrappedRows).Names);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConditionalBindingEditsChangeSqlShapeWithoutCase(bool includeDetails)
+    {
+        Expression<Func<DbProduct, ProductRow>> basis = product => new ProductRow
+        {
+            Id = product.Id,
+            Name = product.Name
+        };
+        var edited = ExpressionTransforms.EditBindings(basis, b => b
+            .SetIf(includeDetails, row => row.IsExpensive, product => product.PriceCents > 1000)
+            .RemoveIf(!includeDetails, row => row.Name));
+        Expression<Func<DbProduct, ProductRow>> expected = includeDetails
+            ? product => new ProductRow { Id = product.Id, Name = product.Name, IsExpensive = product.PriceCents > 1000 }
+            : product => new ProductRow { Id = product.Id };
+        var actualQuery = _db.Products.Select(edited).OrderBy(row => row.Id);
+        var expectedQuery = _db.Products.Select(expected).OrderBy(row => row.Id);
+        var sql = actualQuery.ToQueryString();
+        Assert.Equal(expectedQuery.ToQueryString(), sql);
+        Assert.DoesNotContain("CASE", sql);
+        Assert.Equal(includeDetails, sql.Contains("PriceCents"));
+        Assert.Equal(includeDetails, sql.Contains("\"Name\""));
+        var actual = await actualQuery.ToArrayAsync();
+        var expectedRows = await expectedQuery.ToArrayAsync();
+        Assert.Equal(expectedRows.Select(row => (row.Id, row.Name, row.IsExpensive)),
+            actual.Select(row => (row.Id, row.Name, row.IsExpensive)));
+    }
+
     [Fact]
     public async Task StructuralAdaptationTranslates()
     {
