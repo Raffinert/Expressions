@@ -2,6 +2,8 @@
 
 # Raffinert.Expressions
 
+![Raffinert.Expressions icon](https://raw.githubusercontent.com/Raffinert/Expressions/main/assets/raffinert-expressions-icon.png)
+
 **Stop duplicating query logic. Start composing it.**
 
 Define reusable, strongly typed expressions once, then combine them into predicates, calculations, and projections. Use the same expressions in memory or in LINQ queries without compiling delegates or introducing a custom query provider.
