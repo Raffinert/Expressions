@@ -107,6 +107,10 @@ jobs:
           dotnet pack src/Raffinert.Expressions.QuerySyntax/Raffinert.Expressions.QuerySyntax.csproj --configuration Release --no-restore --output artifacts/package
           dotnet pack src/Raffinert.Expressions.EntityFrameworkCore/Raffinert.Expressions.EntityFrameworkCore.csproj --configuration Release --no-restore --output artifacts/package
 
+      - name: Verify package icons
+        if: runner.os == 'Linux'
+        run: python3 eng/verify-package-icons.py artifacts/package
+
       - name: Upload package
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v6
