@@ -205,6 +205,43 @@ var rows = await db.Documents.Select(detail).ToListAsync();
 
 `ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. Core 2.4.0 also exposes `SetBinding`, `RemoveBinding`, and `EditBindings`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand raw invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
 
+## Generate expressions from ordinary methods
+
+If you already have mapping methods or rules in ordinary C#, you don't have to rewrite them as expressions. Our companion source generator [AlephMapper](https://github.com/Raffinert/AlephMapper) generates the expression from the method at compile time, and Raffinert.Expressions composes it at runtime:
+
+```csharp
+using AlephMapper;
+using Raffinert.Expressions;
+
+public static partial class OrderMapper
+{
+    [Projectable]
+    public static bool IsOpen(Order order) => !order.IsClosed;
+
+    [Projectable]
+    public static OrderDto ToDto(Order order) => new()
+    {
+        Id = order.Id,
+        Total = order.Lines.Sum(LineTotal)
+    };
+
+    private static decimal LineTotal(OrderLine line) => line.Price * line.Quantity;
+}
+
+var filter = Expr<Order>.Create(OrderMapper.IsOpenExpression())
+    .AndIf(customerId is not null, order => order.CustomerId == customerId);
+
+var projection = Expr<Order>.Create(OrderMapper.ToDtoExpression())
+    .EditBindings(b => b.RemoveIf(!canSeeTotals, dto => dto.Total));
+
+var rows = await db.Orders
+    .Where(filter)
+    .Select(projection)
+    .ToListAsync();
+```
+
+`IsOpen` and `ToDto` can still be called in memory as they are. Use AlephMapper alone when the whole mapping is known at compile time.
+
 ## Reuse expressions in nested collections
 
 The same line condition can filter parent orders and the projected child collection:
@@ -280,6 +317,7 @@ The skill lives in [`.agents/skills/raffinert-expressions/`](.agents/skills/raff
 - [EF Core integration, examples, and troubleshooting](docs/efcore-integration.md)
 - [LINQKit comparison example](examples/LinqKitComparison/README.md)
 - [Migration guide](docs/migration.md)
+- [AlephMapper](https://github.com/Raffinert/AlephMapper): generate expressions from ordinary C# methods
 
 Questions or ideas? [Open an issue](https://github.com/Raffinert/Expressions/issues).
 
