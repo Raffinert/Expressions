@@ -107,7 +107,7 @@ public class CreatedWrapperTests
     {
         var tree = new Node { Values = [1], Children = [new Node { Values = [2], Children = [new Node { Values = [3], Children = [new Node { Values = [4] }] }] }] };
 
-        foreach (var expression in new[] { Text(0, depth), TextWithOperator(0, depth) })
+        foreach (var expression in new[] { Text(0, depth), TextWithOperator(0, depth), TextWithMethodGroup(0, depth) })
         {
             Assert.Empty(LibraryCalls(expression.GetExpandedExpression()));
             Assert.Equal(expected, expression.Invoke(tree));
@@ -190,6 +190,11 @@ public class CreatedWrapperTests
     private static Expr<Node, string> TextWithOperator(int depth, int limit) => Expr<Node>.Create(node =>
         node.Values[0] + (depth < limit
             ? string.Concat(node.Children.Select(TextWithOperator(depth + 1, limit).Then(text => "(" + text + ")")))
+            : ""));
+
+    private static Expr<Node, string> TextWithMethodGroup(int depth, int limit) => Expr<Node>.Create(node =>
+        node.Values[0] + (depth < limit
+            ? string.Concat(node.Children.Select(TextWithMethodGroup(depth + 1, limit).Invoke).Select(text => "(" + text + ")"))
             : ""));
 
     private static Expr<Node, bool> EndlessInvoke(int depth) =>

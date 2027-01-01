@@ -71,6 +71,18 @@ public class InvocationArgumentTests
     }
 
     [Fact]
+    public void ArgumentIsEvaluatedWhereItIsUsed()
+    {
+        // Substitution decides how often an argument runs, so an argument must not have side effects.
+        var twice = Expr<int>.Create(value => value + value);
+        var never = Expr<int>.Create(value => 1);
+
+        Assert.Equal("row => (row.Total + row.Total)",
+            Expr<Row>.Create(row => twice.Invoke(row.Total)).GetExpandedExpression().ToString());
+        Assert.Equal("row => 1", Expr<Row>.Create(row => never.Invoke(row.Total)).GetExpandedExpression().ToString());
+    }
+
+    [Fact]
     public void TheWholeObjectAndTheAuthorsOwnCodeAreKept()
     {
         var self = Expr<Input>.Create(input => input);

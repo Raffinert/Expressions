@@ -217,10 +217,8 @@ internal static class ExpressionExpander
         {
             if (node.NodeType == ExpressionType.Convert &&
                 node.Operand is MethodCallExpression call &&
-                call.Method.Name == nameof(Delegate.CreateDelegate) &&
-                call.Arguments.Count >= 2 &&
-                call.Object is ConstantExpression { Value: MethodInfo method } &&
-                TryResolveMethodGroup(call.Arguments[1], method, node.Type, out var lambda))
+                GetMethodGroupTarget(call) is { } target &&
+                TryExpandOrKeep([target], () => ExpandMethodGroup(target, node.Type), out var lambda))
             {
                 return lambda;
             }
@@ -258,22 +256,21 @@ internal static class ExpressionExpander
             return Visit(node)!;
         }
 
-        private bool TryResolveMethodGroup(
-            Expression targetExpression, MethodInfo method, Type delegateType, out LambdaExpression expression)
-        {
-            // Identify the marker from static types BEFORE evaluating the receiver.
-            // Ordinary method-group receivers may contain getters with side effects.
-            if (!IsInvocationMarker(method, targetExpression.Type))
-            {
-                expression = null!;
-                return false;
-            }
+        // The compiler represents wrapper.Invoke, passed as a delegate, as a CreateDelegate call.
+        // The marker is identified from static types BEFORE evaluating the receiver:
+        // ordinary method-group receivers may contain getters with side effects.
+        private static Expression? GetMethodGroupTarget(MethodCallExpression call) =>
+            call.Method.Name == nameof(Delegate.CreateDelegate) &&
+            call.Arguments.Count >= 2 &&
+            call.Object is ConstantExpression { Value: MethodInfo method } &&
+            IsInvocationMarker(method, call.Arguments[1].Type)
+                ? call.Arguments[1]
+                : null;
 
-            return TryExpandOrKeep([targetExpression], () =>
-                SafeValueEvaluator.TryEvaluateClosed(targetExpression, out var target) && target is IExpr expansionSource
-                    ? ExprAdapter.AdaptToDelegate(ExpandNested(expansionSource), delegateType)
-                    : null, out expression);
-        }
+        private LambdaExpression? ExpandMethodGroup(Expression target, Type delegateType) =>
+            SafeValueEvaluator.TryEvaluateClosed(target, out var value) && value is IExpr expansionSource
+                ? ExprAdapter.AdaptToDelegate(ExpandNested(expansionSource), delegateType)
+                : null;
 
         private bool TryExpandDelegate(object? value, Type delegateType, out LambdaExpression expression)
         {
@@ -390,8 +387,9 @@ internal static class ExpressionExpander
             {
                 IEnumerable<Expression> targets =
                     node.Object != null && IsInvocationMarker(node.Method, node.Object.Type) ? [node.Object] :
-                    LinqOperatorMap.IsExprOperator(node.Method) ? node.Arguments.Skip(1) : [];
-                _found = targets.Any(target => !SafeValueEvaluator.IsDirect(target));
+                    LinqOperatorMap.IsExprOperator(node.Method) ? node.Arguments.Skip(1) :
+                    GetMethodGroupTarget(node) is { } target ? [target] : [];
+                _found = targets.Any(expression => !SafeValueEvaluator.IsDirect(expression));
                 return base.VisitMethodCall(node);
             }
         }

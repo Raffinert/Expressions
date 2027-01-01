@@ -19,7 +19,7 @@ Implementations of `GetExpression()` are assumed stable for the lifetime of a wr
 
 `ExpressionExpander` recognizes only two methods on Raffinert expression objects: `Invoke` and `InvokeOrDefault`.
 
-Targets may be constants, captured/static field or property chains, directly constructed expression objects, or any other expression that creates a wrapper, such as `left.Or(right)` or a factory call. Resolution evaluates a target only if nothing in it depends on a lambda parameter or a provider-specific node. Once resolved, the engine expands the referenced lambda, substitutes its sole parameter with the visited call argument, and recursively visits the result.
+Targets may be constants, captured/static field or property chains, directly constructed expression objects, or any other expression that creates a wrapper, such as `left.Or(right)` or a factory call. Resolution evaluates a target only if nothing in it depends on a lambda parameter or a provider-specific node. Once resolved, the engine expands the referenced lambda, substitutes its sole parameter with the visited call argument, and recursively visits the result. The argument runs wherever the referenced lambda uses it, which can be several times or never, so it must not have side effects. If the argument creates an object, reading a member that only stores its value is replaced with the assigned value, and the object is not created for it.
 
 Method-group delegate nodes whose target is a Raffinert wrapper are replaced with the corresponding expanded lambda. Unrelated methods named `Invoke` or `Map` are ignored.
 
