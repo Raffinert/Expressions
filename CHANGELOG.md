@@ -1,5 +1,17 @@
 # Changelog
 
+## Raffinert.Expressions 2.4.1
+
+- Fixed `Invoke`, `InvokeOrDefault` and `Then` adding a reference upcast around a lambda body whose type is narrower than the declared result. EF Core rejected such a selector, for example `SelectMany(x => lines.Invoke(x), ...)` with `Expr<Order, IEnumerable<Line>>` over a `List<Line>` navigation or a `DefaultIfEmpty()` left join. Operands inside an expression keep the declared type.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.1.4
+
+- Updated the minimum Core dependency to 2.4.1, which fixes collection selectors. EF Core compatibility is unchanged.
+
+## Raffinert.Expressions.QuerySyntax 2.0.4
+
+- Updated the minimum Core dependency to 2.4.1.
+
 ## Raffinert.Expressions 2.4.0
 
 - Added `SetBinding` and `RemoveBinding` to the fluent `IExpr` API and the native static `ExpressionTransforms` API. Edit a single writable result member without constructing a second projection, compiling a delegate, or invoking a value expression.

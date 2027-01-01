@@ -390,6 +390,48 @@ public class CompositionTests
         Assert.Contains("'now'", Assert.Single(fixture.Commands.Executed).Sql);
     }
 
+    [Fact]
+    public async Task SelectManyAcceptsInvokedNavigationDeclaredAsEnumerable()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var lines = Expr<OrderRow, IEnumerable<LineRow>>.Create(order => order.Lines);
+
+        var rows = await fixture.Db.Orders
+            .SelectMany(order => lines.Invoke(order), (order, line) => new { order.Id, line.AmountCents })
+            .OrderBy(row => row.AmountCents).ToArrayAsync();
+
+        Assert.Equal([(1, 100), (2, 200), (2, 300)], rows.Select(row => (row.Id, row.AmountCents)));
+    }
+
+    [Fact]
+    public async Task SelectManyAcceptsInvokedLeftJoinDeclaredAsEnumerable()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var allLines = fixture.Db.Set<LineRow>();
+        var lines = Expr<OrderRow, IEnumerable<LineRow?>>.Create(
+            order => allLines.Where(line => line.OrderId == order.Id).DefaultIfEmpty());
+
+        var rows = await fixture.Db.Orders
+            .SelectMany(order => lines.Invoke(order), (order, line) => new { order.Id, Amount = (int?)line!.AmountCents })
+            .OrderBy(row => row.Id).ThenBy(row => row.Amount).ToArrayAsync();
+
+        Assert.Equal([(1, 100), (2, 200), (2, 300), (3, null), (4, null)], rows.Select(row => (row.Id, row.Amount)));
+        Assert.Contains("LEFT JOIN", Assert.Single(fixture.Commands.Executed).Sql);
+    }
+
+    [Fact]
+    public async Task SelectManyAcceptsThenDeclaredAsEnumerable()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync(intercept: false);
+        var lines = Expr<OrderRow, IEnumerable<LineRow>>.Create(order => order.Lines)
+            .Then(Expr<IEnumerable<LineRow>>.Create(value => value));
+
+        var amounts = await fixture.Db.Orders.SelectMany(lines)
+            .OrderBy(line => line.AmountCents).Select(line => line.AmountCents).ToArrayAsync();
+
+        Assert.Equal([100, 200, 300], amounts);
+    }
+
     private static Expr<OrderRow, bool> GetCondition(OrderRow row) => Expr<OrderRow>.Create(x => x.Id == row.Id);
 
     private sealed class ResultRow

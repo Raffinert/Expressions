@@ -85,6 +85,58 @@ public class VarianceExpressionTests
     }
 
     [Fact]
+    public void InvokeAsLambdaBodyKeepsTheNarrowerCollectionTypeWithoutConversion()
+    {
+        // C# binds these lambdas without a Convert node, and query providers reject one here.
+        var names = Expr<Dog, IEnumerable<char>>.Create(dog => dog.Name.ToList());
+
+        var invoked = Expr<Dog, IEnumerable<char>>.Create(dog => names.Invoke(dog));
+        var nested = Expr<Dog, IEnumerable<char>>.Create(dog => invoked.Invoke(dog));
+        var asObject = Expr<Dog, object>.Create(dog => names.Invoke(dog));
+
+        Assert.Equal(typeof(List<char>), Assert.IsAssignableFrom<MethodCallExpression>(invoked.GetExpandedExpression().Body).Type);
+        Assert.Equal(typeof(List<char>), Assert.IsAssignableFrom<MethodCallExpression>(nested.GetExpandedExpression().Body).Type);
+        Assert.Equal(typeof(List<char>), Assert.IsAssignableFrom<MethodCallExpression>(asObject.GetExpandedExpression().Body).Type);
+        Assert.Equal(new[] { 'A', 'd', 'a' }, nested.Invoke(new Dog { Name = "Ada" }));
+    }
+
+    [Fact]
+    public void InvokeOrDefaultAsLambdaBodyHasNoOuterConversion()
+    {
+        var names = Expr<Dog, IEnumerable<char>>.Create(dog => dog.Name.ToList());
+        var invoked = Expr<Dog, IEnumerable<char>?>.Create(dog => names.InvokeOrDefault(dog));
+
+        Assert.Equal(ExpressionType.Conditional, invoked.GetExpandedExpression().Body.NodeType);
+        Assert.Equal(new[] { 'A', 'd', 'a' }, invoked.Invoke(new Dog { Name = "Ada" }));
+        Assert.Null(invoked.Invoke(null!));
+    }
+
+    [Fact]
+    public void InvokeAsOperandKeepsTheDeclaredResultType()
+    {
+        var animal = Expr<Dog, Animal>.Create(dog => dog);
+        var cat = new Cat();
+
+        var compared = Expr<Dog>.Create(dog => animal.Invoke(dog) == cat);
+
+        var body = Assert.IsAssignableFrom<BinaryExpression>(compared.GetExpandedExpression().Body);
+        Assert.Equal(ExpressionType.Convert, body.Left.NodeType);
+        Assert.Equal(typeof(Animal), body.Left.Type);
+        Assert.False(compared.Invoke(new Dog { Name = "Ada" }));
+    }
+
+    [Fact]
+    public void ThenReturningItsInputHasNoConversion()
+    {
+        var names = Expr<Dog, IEnumerable<char>>.Create(dog => dog.Name.ToList());
+
+        var composed = names.Then(Expr<IEnumerable<char>>.Create(value => value));
+
+        Assert.Equal(typeof(List<char>), Assert.IsAssignableFrom<MethodCallExpression>(composed.GetExpression().Body).Type);
+        Assert.Equal(new[] { 'A', 'd', 'a' }, composed.Invoke(new Dog { Name = "Ada" }));
+    }
+
+    [Fact]
     public void ThenKeepsReferenceEqualityForCovariantViews()
     {
         var original = new Dog { Name = "Ada" };

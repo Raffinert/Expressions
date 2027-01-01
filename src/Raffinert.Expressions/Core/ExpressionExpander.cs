@@ -41,7 +41,23 @@ internal static class ExpressionExpander
                 return base.VisitMethodCall(node);
             }
 
-            if (!SafeValueEvaluator.TryEvaluate(node.Object, out var value) || value == null)
+            return ExpandMarker(node);
+        }
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            // Like C#, let a lambda return a narrower reference type without a Convert node:
+            // providers reject an upcast around a collection selector's body.
+            if (node.Body is MethodCallExpression { Object: { } target } call &&
+                IsInvocationMarker(call.Method, target.Type))
+                return node.Update(ExpandMarker(call, lambdaReturnType: node.ReturnType), node.Parameters);
+
+            return base.VisitLambda(node);
+        }
+
+        private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null)
+        {
+            if (!SafeValueEvaluator.TryEvaluate(node.Object!, out var value) || value == null)
             {
                 throw new InvalidOperationException(
                     $"Unable to resolve expression instance for invocation marker '{node.Method.DeclaringType?.FullName}.{node.Method.Name}'. " +
@@ -83,7 +99,8 @@ internal static class ExpressionExpander
                     body);
             }
 
-            if (body.Type != node.Type)
+            if (body.Type != node.Type &&
+                (lambdaReturnType == null || !ExprAdapter.IsReferenceAssignable(lambdaReturnType, body.Type)))
                 body = Expression.Convert(body, node.Type);
 
             return Visit(body)!;

@@ -17,7 +17,11 @@ public static class ExprCompositionExtensions
         // Preserve the next expression's declared parameter type when substituting
         // so operators such as reference equality retain their original semantics.
         var nextParameter = nextExpression.Parameters[0];
-        var result = firstExpression.Body.Type == nextParameter.Type
+        // A next expression that only returns its input has no operator to protect, and
+        // providers reject an upcast around a collection selector's body.
+        var result = firstExpression.Body.Type == nextParameter.Type ||
+                     (nextExpression.Body == nextParameter &&
+                      ExprAdapter.IsReferenceAssignable(typeof(TNext), firstExpression.Body.Type))
             ? firstExpression.Body
             : Expression.Convert(firstExpression.Body, nextParameter.Type);
         var body = new ReplaceExpressionVisitor(nextParameter, result)

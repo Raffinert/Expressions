@@ -61,4 +61,8 @@ internal static class ExprAdapter
 
         return Expression.Lambda(delegateType, body, parameter);
     }
+
+    // A lambda body of such a type needs no conversion to satisfy the lambda's return type.
+    internal static bool IsReferenceAssignable(Type target, Type source) =>
+        !source.IsValueType && target.IsAssignableFrom(source);
 }
