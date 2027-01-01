@@ -48,6 +48,8 @@ var rows = await db.Orders
 
 `Where(expensive)` and `Select(summary)` use Raffinert's LINQ overloads, which recursively inline nested `Invoke` calls. EF Core receives provider-translatable expression trees, not compiled delegates. The core package needs no EF-specific registration for this usage.
 
+Prefer to keep plain `Expression<Func<...>>` in your code? See [Use it without `Expr`](#use-it-without-expr).
+
 *Examples use illustrative models and assume an existing `DbContext` and the usual provider-specific LINQ imports. The resulting expression must still be supported by the LINQ provider.*
 
 ## Define expressions inline or as classes
@@ -121,6 +123,58 @@ var query = db.Products.Where(predicate);
 
 `Build()` balances homogeneous, builder-owned `And`/`Or` groups instead of producing a deeply left-nested tree for long dynamic chains. It preserves operand order and short-circuit behavior, and does not rebalance inside existing expressions passed to the builder. Use `Build(balanced: false)` if you need the original left-associative tree.
 
+## Use it without `Expr`
+
+If your code already passes `Expression<Func<TSource, TResult>>` around, you can keep those signatures. The static `ExpressionTransforms` class takes ordinary expressions and returns ordinary expressions:
+
+```csharp
+using System.Linq.Expressions;
+using Raffinert.Expressions;
+
+Expression<Func<Order, bool>> isOpen = order => !order.IsClosed;
+Expression<Func<Order, Customer>> toCustomer = order => order.Customer;
+Expression<Func<Customer, bool>> isVip = customer => customer.IsVip;
+
+// order => !order.IsClosed && order.Customer.IsVip
+Expression<Func<Order, bool>> openVipOrders = ExpressionTransforms.And(
+    isOpen,
+    ExpressionTransforms.Then(toCustomer, isVip));
+
+var orders = await db.Orders.Where(openVipOrders).ToListAsync();
+```
+
+No parameter replacement visitors, no `Expression.Invoke`, and no registration: any LINQ provider sees a plain lambda.
+
+| Goal | Methods | Since Core |
+| --- | --- | --- |
+| Combine predicates | `And(left, right)`, `Or(left, right)`, `Not(expression)` | 2.5.0 |
+| Apply one expression to the result of another | `Then(first, next)` | 2.5.0 |
+| Change individual DTO members | `SetBinding`, `RemoveBinding`, `EditBindings` | 2.4.0 |
+| Combine DTO projections | `MergeBindings`, `Extend` | 2.3.0 |
+| Move an expression to compatible types | `AdaptSource`, `AdaptResult`, `Adapt` | 2.3.0 |
+
+For example, `Extend` adds the fields of a derived DTO to an existing projection:
+
+```csharp
+Expression<Func<Document, DocumentSummaryDto>> summary = document => new DocumentSummaryDto
+{
+    Id = document.Id,
+    Name = document.Name
+};
+
+var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetailDto
+{
+    Id = document.Id,
+    Description = document.Description
+});
+
+var rows = await db.Documents.Select(detail).ToListAsync();
+```
+
+These methods share their rules and restrictions with the `Expr` methods described below. They never compile delegates, and they do not expand `Invoke` calls.
+
+Choose `Expr` when you want to call one expression inside another with `Invoke`, or evaluate it in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression, and `GetExpandedExpression()` returns one.
+
 ## Edit individual projection bindings
 
 Use `SetBinding` to insert or replace a member (the last edit wins), and `RemoveBinding` to omit it. The original projection remains unchanged.
@@ -181,31 +235,6 @@ var rows = await db.Documents.Select(detail).ToListAsync();
 ```
 
 `Extend` constructs the derived DTO directly using the existing base member bindings. Both projections need supported parameterless member-initializer shapes. Direct member initializers can include assignments, collection initializers (`Items = { ... }`) and nested member initializers (`Child = { ... }`). Conflicts select the whole binding, not a concatenation or recursive merge. Conditional shapes still require assignments. Repeated bindings use `BindingConflictBehavior.UseLast` by default; `UseFirst` and `Throw` are also available. Use `AdaptResult` instead when rebinding to unrelated, structurally compatible destination types.
-
-## Transform native expression trees
-
-Already using `Expression<Func<TSource, TResult>>` in your application? Core 2.3.0 exposes the same structural transformations through the static `ExpressionTransforms` class, without requiring an `Expr` wrapper:
-
-```csharp
-using System.Linq.Expressions;
-using Raffinert.Expressions;
-
-Expression<Func<Document, DocumentSummaryDto>> summary = document => new DocumentSummaryDto
-{
-    Id = document.Id,
-    Name = document.Name
-};
-
-var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetailDto
-{
-    Id = document.Id,
-    Description = document.Description
-});
-
-var rows = await db.Documents.Select(detail).ToListAsync();
-```
-
-`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. Core 2.4.0 also exposes `SetBinding`, `RemoveBinding`, and `EditBindings`. To combine native predicates and selectors, use the Core 2.5.0 methods `And(left, right)`, `Or(left, right)`, `Not(expression)` and `Then(first, next)`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand raw invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
 
 ## Generate expressions from ordinary methods
 
