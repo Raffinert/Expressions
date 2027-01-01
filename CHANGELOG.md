@@ -1,5 +1,17 @@
 # Changelog
 
+## Raffinert.Expressions 2.6.0
+
+- Added `Expr.Create`, which infers both types when wrapping an existing expression: `Expr.Create(isOpen)` instead of `Expr<Order>.Create(isOpen)`. It also accepts a lambda with a typed parameter: `Expr.Create((Order order) => order.Total)`.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.1.6
+
+- Updated the minimum Core dependency to 2.6.0. EF Core compatibility is unchanged.
+
+## Raffinert.Expressions.QuerySyntax 2.0.6
+
+- Updated the minimum Core dependency to 2.6.0.
+
 ## Raffinert.Expressions 2.5.0
 
 - Wrappers passed to this library's LINQ operators inside another expression, such as `order.Lines.Any(validLine)` or `order.Lines.Where(validLine).Select(lineDto)`, are now expanded to the standard `Enumerable` or `Queryable` operators, so providers can translate them. Previously EF Core rejected such queries. Wrappers that cannot be resolved during expansion (factory calls, row-dependent targets) and self-referencing wrappers stay unexpanded and keep working in memory.

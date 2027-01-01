@@ -173,7 +173,7 @@ var rows = await db.Documents.Select(detail).ToListAsync();
 
 These methods share their rules and restrictions with the `Expr` methods described below. They never compile delegates, and they do not expand `Invoke` calls.
 
-Choose `Expr` when you want to call one expression inside another with `Invoke`, or evaluate it in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression, and `GetExpandedExpression()` returns one.
+Choose `Expr` when you want to call one expression inside another with `Invoke`, or evaluate it in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression (since Core 2.6.0, `Expr.Create(isOpen)` infers both types), and `GetExpandedExpression()` returns one.
 
 For optional filters, chain `AndIf`/`OrIf` on `Expr` or use `PredicateBuilder<T>`; both accept ordinary lambdas:
 

@@ -63,6 +63,9 @@ Check(nestedRows.Select(row => row.Id).SequenceEqual(new[] { 2 }),
     "wrapper passed to a nested operator expands through the adapter");
 Check(await db.Rows.CountAsync(ExpressionTransforms.And<SmokeRow>(row => row.Id > 0, row => row.Value < 1000)) == 1,
     "native predicate composition available through the adapter's Core dependency");
+Expression<Func<SmokeRow, bool>> nativeHighValue = row => row.Value > 1000;
+Check(await db.Rows.CountAsync(Expr.Create(nativeHighValue)) == 1,
+    "Expr.Create available through the adapter's Core dependency");
 
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);
