@@ -100,6 +100,11 @@ jobs:
       - name: Test
         run: dotnet test Raffinert.Expressions.slnx --configuration Release --no-restore
 
+      # The audit is off because the old provider brings in an old SQLite; the adapter itself does not.
+      - name: Test the oldest supported EF Core 10
+        if: runner.os == 'Linux'
+        run: dotnet test tests/Raffinert.Expressions.EntityFrameworkCore.IntegrationTests/Raffinert.Expressions.EntityFrameworkCore.IntegrationTests.csproj --configuration Release --framework net10.0 -p:EfCore10Version=10.0.0 -p:NuGetAudit=false
+
       - name: Pack
         if: runner.os == 'Linux'
         run: |

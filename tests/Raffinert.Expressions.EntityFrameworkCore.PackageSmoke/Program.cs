@@ -66,6 +66,8 @@ Check(await db.Rows.CountAsync(ExpressionTransforms.And<SmokeRow>(row => row.Id 
 Expression<Func<SmokeRow, bool>> nativeHighValue = row => row.Value > 1000;
 Check(await db.Rows.CountAsync(Expr.Create(nativeHighValue)) == 1,
     "Expr.Create available through the adapter's Core dependency");
+Check(await db.Rows.CountAsync(row => Expr.Create(nativeHighValue).Or(other => other.Id == 1).Invoke(row)) == 2,
+    "wrapper created inside the query expands through the adapter");
 
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);

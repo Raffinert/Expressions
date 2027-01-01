@@ -1,6 +1,6 @@
 # EF Core integration
 
-User guide for `Raffinert.Expressions.EntityFrameworkCore` **2.1.6**.
+User guide for `Raffinert.Expressions.EntityFrameworkCore` **2.2.0**.
 The optional adapter provides async composable-condition operators and invocation expansion for ordinary EF LINQ queries.
 
 ## 1. Installation and compatibility
@@ -8,20 +8,20 @@ The optional adapter provides async composable-condition operators and invocatio
 Install the adapter and your database provider:
 
 ```shell
-dotnet add package Raffinert.Expressions.EntityFrameworkCore --version 2.1.6
+dotnet add package Raffinert.Expressions.EntityFrameworkCore --version 2.2.0
 dotnet add package Microsoft.EntityFrameworkCore.Sqlite --version 11.0.0
 ```
 
 | Requirement | Supported contract |
 | --- | --- |
-| EF Core and EF Core Relational on .NET 10 (`net10.0`) | `>= 10.0.11` and `< 11.0.0` (`[10.0.11,11.0.0)`) |
+| EF Core and EF Core Relational on .NET 10 (`net10.0`) | `>= 10.0.0` and `< 11.0.0` (`[10.0.0,11.0.0)`) |
 | EF Core and EF Core Relational on .NET 11 (`net11.0`) | `>= 11.0.0` and `< 12.0.0` (`[11.0.0,12.0.0)`) |
-| Core dependency | `Raffinert.Expressions` 2.6.0 |
+| Core dependency | `Raffinert.Expressions` 2.7.0 |
 | Public namespace | `Raffinert.Expressions` |
 
-Adapter 2.1.6 brings Core 2.6.0 or later transitively, including the static `ExpressionTransforms` API. If staying on an older adapter version, explicitly reference Core 2.4.0 or later to use that API.
+Adapter 2.2.0 brings Core 2.7.0 or later transitively, including the static `ExpressionTransforms` API. If staying on an older adapter version, explicitly reference Core 2.4.0 or later to use that API.
 
-EF Core 7, 8, 9 and 12 are outside the adapter's range. EF Core 11 requires .NET 11, so .NET 10 applications stay on EF Core 10 and install a 10.0.11 or later provider instead of the 11.0.0 shown above. Install the appropriate provider for your database. QuerySyntax is optional; Core (`netstandard2.0`) and QuerySyntax (`netstandard2.1`) are independent of EF.
+EF Core 7, 8, 9 and 12 are outside the adapter's range. EF Core 11 requires .NET 11, so .NET 10 applications stay on EF Core 10 and install a 10.0.x provider instead of the 11.0.0 shown above. Install the appropriate provider for your database. QuerySyntax is optional; Core (`netstandard2.0`) and QuerySyntax (`netstandard2.1`) are independent of EF.
 
 ## 2. Quick start
 
@@ -105,7 +105,18 @@ var query = configuredDb.Orders.Where(x => expensive.Invoke(x) && x.Active);
 
 Registration applies only to contexts configured with it; repeated calls are harmless. It supports nested conditions/projections, native wrappers referenced through `IExpr<,>`, `InvokeOrDefault`, and Raffinert method-group/captured-delegate callbacks.
 
-Wrappers can also be passed to operators on nested collections, for example `order.Lines.Any(validLine)` (Core 2.5.0 or later). Use a captured or static wrapper there: a factory call such as `order.Lines.Any(Rules.ValidLine())` is not expanded, and EF Core reports that the query could not be translated.
+Wrappers can also be passed to operators on nested collections, for example `order.Lines.Any(validLine)` (Core 2.5.0 or later).
+
+Wrappers can also be created inside the query (Core 2.7.0 or later):
+
+```csharp
+db.Orders.Where(order => order.Lines.Any(cheap.Or(expensive)));
+db.Orders.Where(order => Rules.PlacedAfter(cutoff).Invoke(order));
+```
+
+Expansion calls the factory itself, so its arguments must not depend on the row: `Rules.LimitFor(order.Type).Invoke(order)` is rejected. In an ordinary query the factory runs on every execution. Inside another wrapper it runs once, when that wrapper is first expanded, and the result is kept: do not put `Rules.PlacedAfter(DateTime.UtcNow)` in a static wrapper.
+
+A factory can call itself if a condition that does not depend on the row ends the recursion, such as `depth < 3 ? order.Replies.Select(reply => ToDto(depth + 1).Invoke(reply)).ToList() : null`. Only the branch that applies is expanded.
 
 With `UseRaffinertExpressions()`, ordinary C# query syntax also supports embedded Raffinert invocations. `AsRaffinertQuery()` and the QuerySyntax package are not required for this EF Core scenario. The adapter includes Core transitively and does not depend on QuerySyntax.
 
@@ -196,7 +207,7 @@ Parameterized values are bound separately from executed SQL text but are accessi
 
 | Provider | Tested boundary |
 | --- | --- |
-| `Microsoft.EntityFrameworkCore.Sqlite` 10.0.11 and 11.0.0 | .NET 10 and .NET 11 on Windows and Linux; execution and isolated package consumers |
+| `Microsoft.EntityFrameworkCore.Sqlite` 10.0.0 (Linux only), 10.0.11 and 11.0.0 | .NET 10 and .NET 11 on Windows and Linux; execution and isolated package consumers |
 | `Microsoft.EntityFrameworkCore.SqlServer` 10.0.11 and 11.0.0 | .NET 10 and .NET 11 on Windows; real SQL Server 2025 LocalDB, RTM-CU3 17.0.4025.3 |
 
 Coverage includes expansion, directives, current captures, cache reuse, nullability, cancellation/recovery, compiled-query scope and pooled contexts/context factories. The dependency range does not certify every EF patch; revalidate upgrades in your application. Other providers, Azure SQL, other SQL Server versions/collations, custom mapped functions and NativeAOT are not certified.
@@ -206,8 +217,10 @@ Coverage includes expansion, directives, current captures, cache reuse, nullabil
 | Symptom | Action |
 | --- | --- |
 | EF cannot translate a Raffinert `Invoke` call | Configure the queried context with `UseRaffinertExpressions()`, or pass the wrapper directly to a Raffinert operator |
-| EF cannot translate a nested operator that receives a wrapper, such as `order.Lines.Any(wrapper)` | Configure the context with `UseRaffinertExpressions()`, and store the wrapper in a variable or static member instead of calling a factory in the query |
-| Wrapper target cannot be resolved | Use a stable captured/constant wrapper target; arbitrary factory calls and row-dependent wrapper targets are unsupported |
+| EF cannot translate a nested operator that receives a wrapper, such as `order.Lines.Any(wrapper)` | Configure the context with `UseRaffinertExpressions()`, and check that the wrapper does not depend on the row or refer to itself |
+| Wrapper target cannot be resolved | Make the wrapper independent of the row and of compiled-query parameters, and pass such values through `Invoke` instead |
+| Wrapper target is null | Create the wrapper before the query; a call in a branch that never runs needs one as well |
+| More than 64 nested expression instances | A factory, constructor or property refers to itself; end the recursion with a condition that does not depend on the row |
 | EF cannot translate `Invoke` on a tuple or record that carries two query values | Pass a class built with an object initializer; see [Expressions with two inputs](../README.md#expressions-with-two-inputs) |
 | Composition-cycle error | Break cyclic references between wrappers |
 | Compiled wrapper throws `NotSupportedException` | Use ordinary queries for captures/directives, or scalar compiled delegate parameters |

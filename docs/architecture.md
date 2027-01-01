@@ -19,13 +19,13 @@ Implementations of `GetExpression()` are assumed stable for the lifetime of a wr
 
 `ExpressionExpander` recognizes only two methods on Raffinert expression objects: `Invoke` and `InvokeOrDefault`.
 
-Targets may be constants, captured/static field or property chains, or directly constructed expression objects. Resolution never evaluates parameter-dependent subtrees. Once resolved, the engine expands the referenced lambda, substitutes its sole parameter with the visited call argument, and recursively visits the result.
+Targets may be constants, captured/static field or property chains, directly constructed expression objects, or any other expression that creates a wrapper, such as `left.Or(right)` or a factory call. Resolution evaluates a target only if nothing in it depends on a lambda parameter or a provider-specific node. Once resolved, the engine expands the referenced lambda, substitutes its sole parameter with the visited call argument, and recursively visits the result. The argument runs wherever the referenced lambda uses it, which can be several times or never, so it must not have side effects. If the argument creates an object, reading a member that only stores its value is replaced with the assigned value, and the object is not created for it.
 
 Method-group delegate nodes whose target is a Raffinert wrapper are replaced with the corresponding expanded lambda. Unrelated methods named `Invoke` or `Map` are ignored.
 
-A reference-identity stack detects cycles and produces an `InvalidOperationException`. Recognized calls that cannot be resolved fail rather than leaking a partially expanded marker to a provider.
+A reference-identity stack detects cycles and produces an `InvalidOperationException`. It cannot see a factory, constructor or getter that returns a new wrapper on every call, so the nesting of such wrappers is limited to 64. When a conditional expression guards a created wrapper and its test does not depend on a lambda parameter, the test is evaluated and only the chosen branch is expanded, which lets a recursive factory end. Recognized calls that cannot be resolved fail rather than leaking a partially expanded marker to a provider.
 
-`LinqOperatorMap` maps the library's own LINQ operators that take an `IExpr` to their `Enumerable` or `Queryable` counterparts. When such a call appears inside an expression, its wrapper arguments are expanded to lambdas. These calls are not markers: if a wrapper cannot be resolved, or is already being expanded (a recursive wrapper), the call is left unchanged, because it is still valid for in-memory evaluation.
+`LinqOperatorMap` maps the library's own LINQ operators that take an `IExpr` to their `Enumerable` or `Queryable` counterparts. When such a call appears inside an expression, its wrapper arguments are expanded to lambdas. These calls are not markers: if a wrapper cannot be resolved, is already being expanded (a recursive wrapper), or exceeds the nesting limit, the call is left unchanged, because it is still valid for in-memory evaluation.
 
 ## Parameter substitution
 
@@ -71,7 +71,7 @@ there is no public template abstraction or runtime adaptation during query execu
 
 ## Supported and unsupported shapes
 
-Provider-facing expansion supports any ordinary expression nodes inside a reusable lambda. The restriction applies only to resolving the wrapper object: arbitrary parameter-dependent code is not executed during expansion.
+Provider-facing expansion supports any ordinary expression nodes inside a reusable lambda. The restriction applies only to resolving the wrapper object: parameter-dependent code is not executed during expansion.
 
 Advanced projection transforms intentionally support a smaller set:
 

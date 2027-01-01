@@ -310,13 +310,13 @@ public class WholeQueryExpansionTests
     }
 
     [Fact]
-    public void UnsupportedTargetDoesNotExecuteArbitraryFactory()
+    public void FactoryTargetIsCalledOnceForTheWholeQuery()
     {
         var factory = new Factory();
         var query = Rows.Where(x => factory.Create().Invoke(x));
-        var exception = Assert.Throws<InvalidOperationException>(() => Expand(query.Expression));
-        Assert.Contains("Unable to resolve expression instance", exception.Message);
-        Assert.Equal(0, factory.Calls);
+        var root = Expand(query.Expression);
+        Assert.DoesNotContain("Invoke", root.ToString());
+        Assert.Equal(1, factory.Calls);
     }
 
     [Theory]

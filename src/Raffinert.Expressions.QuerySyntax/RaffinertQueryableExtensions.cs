@@ -15,6 +15,6 @@ public static class RaffinertQueryableExtensions
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
 
-        return source as RaffinertQueryable<T> ?? new RaffinertQueryable<T>(source);
+        return source as RaffinertQueryable<T> ?? RaffinertQueryable<T>.Create(source);
     }
 }

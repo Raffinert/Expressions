@@ -1,6 +1,6 @@
 # EF Core adapter architecture
 
-Internal technical reference for `Raffinert.Expressions.EntityFrameworkCore` 2.1.6.
+Internal technical reference for `Raffinert.Expressions.EntityFrameworkCore` 2.2.0.
 Consumer setup and supported behavior are documented in the
 [EF integration guide](../efcore-integration.md).
 
@@ -8,7 +8,7 @@ Consumer setup and supported behavior are documented in the
 
 Raffinert owns expression composition and expansion. EF owns evaluation, native
 parameter extraction, names, bindings, cache keys, compilation and SQL translation.
-The adapter targets `net10.0` with EF Core/Relational `[10.0.11,11.0.0)` and `net11.0`
+The adapter targets `net10.0` with EF Core/Relational `[10.0.0,11.0.0)` and `net11.0`
 with EF Core/Relational `[11.0.0,12.0.0)`; Core and QuerySyntax have no EF dependency.
 
 Ordinary execution follows this sequence:
