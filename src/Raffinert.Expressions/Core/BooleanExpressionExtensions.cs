@@ -65,9 +65,7 @@ public static class BooleanExpressionExtensions
     public static Expr<T, bool> Not<T>(this IExpr<T, bool> expression)
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
-        var lambda = GetComposableExpression(expression);
-        return Expr<T, bool>.Create(
-            Expression.Lambda<Func<T, bool>>(Expression.Not(lambda.Body), lambda.Parameters));
+        return Expr<T, bool>.Create(ExpressionTransforms.Not(GetComposableExpression(expression)));
     }
 
     private static Expr<T, bool> AsExpr<T>(IExpr<T, bool> left)

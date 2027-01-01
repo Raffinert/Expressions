@@ -1,6 +1,6 @@
 # EF Core adapter architecture
 
-Internal technical reference for `Raffinert.Expressions.EntityFrameworkCore` 2.1.4.
+Internal technical reference for `Raffinert.Expressions.EntityFrameworkCore` 2.1.5.
 Consumer setup and supported behavior are documented in the
 [EF integration guide](../efcore-integration.md).
 

@@ -25,6 +25,8 @@ Method-group delegate nodes whose target is a Raffinert wrapper are replaced wit
 
 A reference-identity stack detects cycles and produces an `InvalidOperationException`. Recognized calls that cannot be resolved fail rather than leaking a partially expanded marker to a provider.
 
+`LinqOperatorMap` maps the library's own LINQ operators that take an `IExpr` to their `Enumerable` or `Queryable` counterparts. When such a call appears inside an expression, its wrapper arguments are expanded to lambdas. These calls are not markers: if a wrapper cannot be resolved, or is already being expanded (a recursive wrapper), the call is left unchanged, because it is still valid for in-memory evaluation.
+
 ## Parameter substitution
 
 `ReplaceExpressionVisitor` replaces one exact expression node with an arbitrary expression. When the source is a parameter declared by a nested lambda, that lambda is treated as a scope boundary. Composition therefore preserves deliberately shadowed nested scopes.
@@ -37,7 +39,7 @@ An inlined body keeps its declared result type through a `Convert` node when it 
 
 Because all semantic wrappers implement the same internal contract, nested expansion does not distinguish between conditions and projections. A Boolean output can be inserted into a member initializer, and a scalar/object projection can be inserted into a condition.
 
-`Then` composes already-expanded typed lambdas with direct substitution. `Expr<A,B>.Then(Expr<B,C>)` yields `Expr<A,C>`; `Expr<A,B>.Then(Expr<B, bool>)` yields `Expr<A, bool>`.
+`Then` composes already-expanded typed lambdas with direct substitution; a lambda argument is wrapped and expanded first. `Expr<A,B>.Then(Expr<B,C>)` yields `Expr<A,C>`; `Expr<A,B>.Then(Expr<B, bool>)` yields `Expr<A, bool>`.
 
 ## Null-safe invocation
 
@@ -45,7 +47,7 @@ Because all semantic wrappers implement the same internal contract, nested expan
 
 ## Projection transformations
 
-The public static `ExpressionTransforms` API transforms native typed lambda expressions directly. `Expr` and `IExpr` operations expand their input wrappers first, then invoke the same structural adaptation and binding merge implementation and wrap the result. The native API does not allocate temporary `Expr` instances, expand invocation markers, or compile delegates; inputs must already be suitable for structural transformation and provider translation.
+The public static `ExpressionTransforms` API transforms native typed lambda expressions directly. `Expr` and `IExpr` operations expand their input wrappers first, then invoke the same structural adaptation and binding merge implementation and wrap the result. The native API does not allocate temporary `Expr` instances, expand invocation markers, or compile delegates; inputs must already be suitable for structural transformation and provider translation. Its `And`, `Or`, `Not` and `Then` methods share the implementation of the wrapper operations.
 
 `MergeBindings` normalizes member initializers and supported conditional branches into member-keyed assignments. Constructors must be compatible and parameterless. Conflicts follow the selected policy. Member identity is contextual to the constructed result: property accessors resolve interface implementations and virtual base definitions; fields and resulting accessor identities use declaration identity (declaring type, module, metadata token). Hidden members remain distinct. Direct initializers preserve whole assignment, list and nested-member bindings; conditional normalization supports assignments only. Conflict handling does not concatenate list initializers or recursively merge nested members.
 

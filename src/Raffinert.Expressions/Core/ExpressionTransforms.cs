@@ -12,6 +12,56 @@ namespace Raffinert.Expressions;
 /// </remarks>
 public static class ExpressionTransforms
 {
+    /// <summary>Combines two predicates using short-circuiting AND.</summary>
+    public static Expression<Func<T, bool>> And<T>(
+        Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)
+    {
+        if (left == null) throw new ArgumentNullException(nameof(left));
+        if (right == null) throw new ArgumentNullException(nameof(right));
+        return BooleanExpressionComposer.And(left, right);
+    }
+
+    /// <summary>Combines two predicates using short-circuiting OR.</summary>
+    public static Expression<Func<T, bool>> Or<T>(
+        Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)
+    {
+        if (left == null) throw new ArgumentNullException(nameof(left));
+        if (right == null) throw new ArgumentNullException(nameof(right));
+        return BooleanExpressionComposer.Or(left, right);
+    }
+
+    /// <summary>Negates a predicate.</summary>
+    public static Expression<Func<T, bool>> Not<T>(Expression<Func<T, bool>> expression)
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        return Expression.Lambda<Func<T, bool>>(Expression.Not(expression.Body), expression.Parameters);
+    }
+
+    /// <summary>Applies the second expression to the result of the first, inlining both bodies.</summary>
+    /// <remarks>
+    /// The first body replaces every use of the second expression's parameter, so an expensive
+    /// first expression is repeated when the second one reads its parameter more than once.
+    /// </remarks>
+    public static Expression<Func<TSource, TNext>> Then<TSource, TResult, TNext>(
+        Expression<Func<TSource, TResult>> first, Expression<Func<TResult, TNext>> next)
+    {
+        if (first == null) throw new ArgumentNullException(nameof(first));
+        if (next == null) throw new ArgumentNullException(nameof(next));
+
+        // A lambda may have a narrower body type than TResult. Preserve the next expression's
+        // declared parameter type when substituting so operators such as reference equality
+        // retain their original semantics. A next expression that only returns its input has no
+        // operator to protect, and providers reject an upcast around a collection selector's body.
+        var nextParameter = next.Parameters[0];
+        var result = first.Body.Type == nextParameter.Type ||
+                     (next.Body == nextParameter &&
+                      ExprAdapter.IsReferenceAssignable(typeof(TNext), first.Body.Type))
+            ? first.Body
+            : Expression.Convert(first.Body, nextParameter.Type);
+        var body = new ReplaceExpressionVisitor(nextParameter, result).Visit(next.Body)!;
+        return Expression.Lambda<Func<TSource, TNext>>(body, first.Parameters);
+    }
+
     /// <summary>Rebinds source-member access to a compatible source type.</summary>
     public static Expression<Func<TNewSource, TResult>> AdaptSource<TSource, TResult, TNewSource>(
         Expression<Func<TSource, TResult>> expression) =>

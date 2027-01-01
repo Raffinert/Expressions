@@ -164,6 +164,14 @@ public abstract class Expr<TSource, TResult> :
     public Expr<TSource, TNext> Then<TNext>(IExpr<TResult, TNext> next) =>
         ExprCompositionExtensions.Then(this, next);
 
+    /// <summary>Composes this expression with a lambda applied to its result.</summary>
+    /// <typeparam name="TNext">The result type of the composed projection.</typeparam>
+    /// <param name="next">The lambda to apply to the result of this expression.</param>
+    /// <returns>A projection that applies this expression followed by <paramref name="next"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="next"/> is null.</exception>
+    public Expr<TSource, TNext> Then<TNext>(Expression<Func<TResult, TNext>> next) =>
+        ExprCompositionExtensions.Then(this, next);
+
     /// <summary>Extends this base projection with the bindings and construction of a derived projection.</summary>
     /// <remarks>Both projections must use supported parameterless member-initializer shapes. Later bindings take precedence by default.</remarks>
     public Expr<TSource, TDerived> Extend<TDerived>(
