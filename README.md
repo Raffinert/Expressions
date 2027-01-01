@@ -205,7 +205,7 @@ var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetail
 var rows = await db.Documents.Select(detail).ToListAsync();
 ```
 
-`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. Core 2.4.0 also exposes `SetBinding`, `RemoveBinding`, and `EditBindings`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand raw invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
+`ExpressionTransforms` also exposes `MergeBindings(first, second, conflictBehavior)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)`. Core 2.4.0 also exposes `SetBinding`, `RemoveBinding`, and `EditBindings`. To combine native predicates and selectors, use the Core 2.5.0 methods `And(left, right)`, `Or(left, right)`, `Not(expression)` and `Then(first, next)`. All return ordinary typed expression trees, preserve the same shape restrictions and conflict policies as the wrapper API, and do not expand raw invocation markers or compile delegates. Supply already-expanded inputs when using Raffinert invocation markers. For reusable expression composition and cached evaluation, continue to use `Expr`.
 
 ## Generate expressions from ordinary methods
 
@@ -276,7 +276,7 @@ var results = await db.Orders
     .ToListAsync();
 ```
 
-Nested `Invoke` calls are inlined before query translation. The query excludes orders with no valid lines and includes only valid line DTOs. This projects a filtered collection; it does not partially load or modify the tracked navigation.
+Nested `Invoke` calls are inlined before query translation. Since Core 2.5.0 you can also pass the wrappers to the nested operators directly: `order.Lines.Any(validLine)` and `order.Lines.Where(validLine).Select(lineDto)` expand to the same query. The query excludes orders with no valid lines and includes only valid line DTOs. This projects a filtered collection; it does not partially load or modify the tracked navigation.
 
 ## Packages and EF Core integration
 

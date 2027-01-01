@@ -56,6 +56,14 @@ var batchRows = await db.Rows.Select(batchDetail).OrderBy(row => row.Id).ToArray
 Check(batchRows.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (201, false), (202, false) }),
     "native EditBindings available through the adapter's Core dependency");
 
+var allRows = db.Rows;
+var aboveThreshold = Expr<SmokeRow>.Create(row => row.Value).Then(value => value > 1000);
+var nestedRows = await db.Rows.Where(row => allRows.Where(aboveThreshold).Any(other => other.Id == row.Id)).ToArrayAsync();
+Check(nestedRows.Select(row => row.Id).SequenceEqual(new[] { 2 }),
+    "wrapper passed to a nested operator expands through the adapter");
+Check(await db.Rows.CountAsync(ExpressionTransforms.And<SmokeRow>(row => row.Id > 0, row => row.Value < 1000)) == 1,
+    "native predicate composition available through the adapter's Core dependency");
+
 var highValue = Expr<SmokeRow>.Create(x => x.Value > 1000);
 var id = Expr<SmokeRow>.Create(x => x.Id);
 var plainQuery =

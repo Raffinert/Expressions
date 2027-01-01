@@ -432,6 +432,44 @@ public class CompositionTests
         Assert.Equal([100, 200, 300], amounts);
     }
 
+    [Fact]
+    public async Task WrappersPassedToNestedOperatorsTranslateLikeHandwrittenLambdas()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var minimum = 150;
+        var large = Expr<LineRow>.Create(line => line.AmountCents >= minimum);
+        var amount = Expr<LineRow>.Create(line => line.AmountCents);
+
+        var query = fixture.Db.Orders.Where(order => order.Lines.Any(large))
+            .Select(order => new { order.Id, Amounts = order.Lines.Where(large).OrderByDescending(amount).Select(amount).ToList() });
+        var handwritten = fixture.Db.Orders.Where(order => order.Lines.Any(line => line.AmountCents >= minimum))
+            .Select(order => new
+            {
+                order.Id,
+                Amounts = order.Lines.Where(line => line.AmountCents >= minimum)
+                    .OrderByDescending(line => line.AmountCents).Select(line => line.AmountCents).ToList()
+            });
+
+        Assert.Equal(handwritten.ToQueryString(), query.ToQueryString());
+        Assert.Equal([300, 200], Assert.Single(await query.ToArrayAsync()).Amounts);
+        minimum = 50;
+        Assert.Equal([1, 2], (await query.ToArrayAsync()).Select(row => row.Id));
+    }
+
+    [Fact]
+    public async Task NestedOperatorWrappersExpandInsideDirectlyPassedExpressionWithoutAdapter()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync(intercept: false);
+        var large = Expr<LineRow>.Create(line => line.AmountCents >= 150);
+        var enumerable = Expr<OrderRow>.Create(order => order.Lines.Any(large));
+        var queryable = Expr<OrderRow>.Create(order => order.Lines.AsQueryable().Any(large));
+        var allLines = fixture.Db.Set<LineRow>();
+        var subquery = Expr<OrderRow>.Create(order => allLines.Where(large).Any(line => line.OrderId == order.Id));
+
+        foreach (var predicate in new[] { enumerable, queryable, subquery })
+            Assert.Equal(2, Assert.Single(await fixture.Db.Orders.Where(predicate).ToArrayAsync()).Id);
+    }
+
     private static Expr<OrderRow, bool> GetCondition(OrderRow row) => Expr<OrderRow>.Create(x => x.Id == row.Id);
 
     private sealed class ResultRow

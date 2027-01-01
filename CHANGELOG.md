@@ -1,5 +1,19 @@
 # Changelog
 
+## Raffinert.Expressions 2.5.0
+
+- Wrappers passed to this library's LINQ operators inside another expression, such as `order.Lines.Any(validLine)` or `order.Lines.Where(validLine).Select(lineDto)`, are now expanded to the standard `Enumerable` or `Queryable` operators, so providers can translate them. Previously EF Core rejected such queries. Wrappers that cannot be resolved during expansion (factory calls, row-dependent targets) and self-referencing wrappers stay unexpanded and keep working in memory.
+- `Then` accepts a lambda: `price.Then(value => value * 2)`.
+- Added `And`, `Or`, `Not` and `Then` for native `Expression<Func<...>>` trees to `ExpressionTransforms`.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.1.5
+
+- Updated the minimum Core dependency to 2.5.0, which expands wrappers passed to nested LINQ operators. EF Core compatibility is unchanged.
+
+## Raffinert.Expressions.QuerySyntax 2.0.5
+
+- Updated the minimum Core dependency to 2.5.0.
+
 ## Raffinert.Expressions 2.4.1
 
 - Fixed `Invoke`, `InvokeOrDefault` and `Then` adding a reference upcast around a lambda body whose type is narrower than the declared result. EF Core rejected such a selector, for example `SelectMany(x => lines.Invoke(x), ...)` with `Expr<Order, IEnumerable<Line>>` over a `List<Line>` navigation or a `DefaultIfEmpty()` left join. Operands inside an expression keep the declared type.

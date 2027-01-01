@@ -35,6 +35,9 @@ internal static class ExpressionExpander
         {
             if (node.Object == null || !IsInvocationMarker(node.Method, node.Object.Type))
             {
+                if (LinqOperatorMap.IsExprOperator(node.Method) && TryExpandExprOperator(node, out var standardCall))
+                    return standardCall;
+
                 // Resolve delegate-typed arguments to preserve callback expansion.
                 if (node.Arguments.Any(argument => typeof(Delegate).IsAssignableFrom(argument.Type)))
                     return node.Update(Visit(node.Object), node.Arguments.Select(VisitDelegateOperand));
@@ -53,6 +56,38 @@ internal static class ExpressionExpander
                 return node.Update(ExpandMarker(call, lambdaReturnType: node.ReturnType), node.Parameters);
 
             return base.VisitLambda(node);
+        }
+
+        // source.Any(wrapper) becomes source.Any(x => ...), which providers can translate.
+        // A wrapper that cannot be resolved here, or that refers to itself, still works when the
+        // expression is evaluated in memory, so such calls are left as they are.
+        private bool TryExpandExprOperator(MethodCallExpression node, out Expression expanded)
+        {
+            expanded = null!;
+            var wrappers = new IExpr[node.Arguments.Count - 1];
+            for (var i = 0; i < wrappers.Length; i++)
+            {
+                if (!SafeValueEvaluator.TryEvaluate(node.Arguments[i + 1], out var value) ||
+                    value is not IExpr wrapper || expansionStack.Contains(wrapper))
+                    return false;
+                wrappers[i] = wrapper;
+            }
+
+            var method = LinqOperatorMap.GetStandardOperator(node.Method);
+            var parameters = method.GetParameters();
+            var arguments = new Expression[node.Arguments.Count];
+            arguments[0] = Visit(node.Arguments[0])!;
+            for (var i = 0; i < wrappers.Length; i++)
+            {
+                var type = parameters[i + 1].ParameterType;
+                var quoted = typeof(LambdaExpression).IsAssignableFrom(type);
+                var lambda = ExprAdapter.AdaptToDelegate(
+                    ExpandNested(wrappers[i]), quoted ? type.GetGenericArguments()[0] : type);
+                arguments[i + 1] = quoted ? Expression.Quote(lambda) : lambda;
+            }
+
+            expanded = Expression.Call(method, arguments);
+            return true;
         }
 
         private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null)
