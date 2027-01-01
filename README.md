@@ -316,6 +316,42 @@ var results = await db.Orders
 
 Nested `Invoke` calls are inlined before query translation. Since Core 2.5.0 you can also pass the wrappers to the nested operators directly: `order.Lines.Any(validLine)` and `order.Lines.Where(validLine).Select(lineDto)` expand to the same query. The query excludes orders with no valid lines and includes only valid line DTOs. This projects a filtered collection; it does not partially load or modify the tracked navigation.
 
+## Expressions with two inputs
+
+`Expr<TSource, TResult>` has one input. If a rule needs a second one, choose by where its value comes from.
+
+**The value is known before the query runs:** pass it to a method that creates the expression.
+
+```csharp
+static Expr<Order, bool> TotalAbove(decimal limit) =>
+    Expr<Order>.Create(order => order.Total > limit);
+
+var largeOrders = await db.Orders.Where(TotalAbove(60m)).ToListAsync();
+```
+
+To use such an expression inside another one, assign it to a variable first.
+
+**Both values come from the query:** put them in a small class and create it with an object initializer.
+
+```csharp
+public sealed class CustomerOrder
+{
+    public Customer Customer { get; set; }
+    public Order Order { get; set; }
+}
+
+var exceedsLimit = Expr<CustomerOrder>.Create(pair =>
+    pair.Order.Total > pair.Customer.CreditLimit);
+
+var overLimit = Expr<Customer>.Create(customer =>
+    customer.Orders.Any(order => exceedsLimit.Invoke(
+        new CustomerOrder { Customer = customer, Order = order })));
+
+var customers = await db.Customers.Where(overLimit).ToListAsync();
+```
+
+EF Core translates this to a direct comparison of the two columns. Use an object initializer: EF Core could not translate the same query with a tuple or a record created through its constructor.
+
 ## Packages and EF Core integration
 
 | Package | Use it for |

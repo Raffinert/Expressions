@@ -208,6 +208,7 @@ Coverage includes expansion, directives, current captures, cache reuse, nullabil
 | EF cannot translate a Raffinert `Invoke` call | Configure the queried context with `UseRaffinertExpressions()`, or pass the wrapper directly to a Raffinert operator |
 | EF cannot translate a nested operator that receives a wrapper, such as `order.Lines.Any(wrapper)` | Configure the context with `UseRaffinertExpressions()`, and store the wrapper in a variable or static member instead of calling a factory in the query |
 | Wrapper target cannot be resolved | Use a stable captured/constant wrapper target; arbitrary factory calls and row-dependent wrapper targets are unsupported |
+| EF cannot translate `Invoke` on a tuple or record that carries two query values | Pass a class built with an object initializer; see [Expressions with two inputs](../README.md#expressions-with-two-inputs) |
 | Composition-cycle error | Break cyclic references between wrappers |
 | Compiled wrapper throws `NotSupportedException` | Use ordinary queries for captures/directives, or scalar compiled delegate parameters |
 | Standalone interceptor cannot expand an ordinary capture | Use `UseRaffinertExpressions()` |
