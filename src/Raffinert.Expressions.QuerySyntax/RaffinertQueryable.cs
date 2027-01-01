@@ -13,7 +13,7 @@ namespace Raffinert.Expressions;
 /// </remarks>
 public class RaffinertQueryable<T> : IQueryable<T>, IAsyncEnumerable<T>
 {
-    internal RaffinertQueryable(IQueryable<T> underlyingQuery)
+    private protected RaffinertQueryable(IQueryable<T> underlyingQuery)
     {
         UnderlyingQuery = underlyingQuery ?? throw new ArgumentNullException(nameof(underlyingQuery));
     }
@@ -40,6 +40,9 @@ public class RaffinertQueryable<T> : IQueryable<T>, IAsyncEnumerable<T>
     {
         if (UnderlyingQuery is IAsyncEnumerable<T> asyncQuery)
             return asyncQuery.GetAsyncEnumerator(cancellationToken);
+
+        if (EntityFramework6Query.TryGetAsyncEnumerator(UnderlyingQuery, cancellationToken, out var enumerator))
+            return enumerator;
 
         throw new InvalidOperationException(
             $"The underlying query provider '{Provider.GetType().FullName}' does not support asynchronous enumeration.");
@@ -159,7 +162,7 @@ public class RaffinertQueryable<T> : IQueryable<T>, IAsyncEnumerable<T>
     {
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
 
-        return new RaffinertOrderedQueryable<T>(
+        return RaffinertOrderedQueryable<T>.Create(
             Queryable.OrderBy(UnderlyingQuery, ExpressionExpander.Expand(keySelector)));
     }
 
@@ -168,7 +171,7 @@ public class RaffinertQueryable<T> : IQueryable<T>, IAsyncEnumerable<T>
     {
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
 
-        return new RaffinertOrderedQueryable<T>(
+        return RaffinertOrderedQueryable<T>.Create(
             Queryable.OrderByDescending(UnderlyingQuery, ExpressionExpander.Expand(keySelector)));
     }
 
@@ -197,16 +200,31 @@ public class RaffinertQueryable<T> : IQueryable<T>, IAsyncEnumerable<T>
     /// <summary>Converts query elements to the specified type.</summary>
     public RaffinertQueryable<TResult> Cast<TResult>() => Wrap(Queryable.Cast<TResult>(UnderlyingQuery));
 
-    private static RaffinertQueryable<TResult> Wrap<TResult>(IQueryable<TResult> query) => new(query);
+    internal static RaffinertQueryable<T> Create(IQueryable<T> query) => new RuntimeQueryable(query);
+
+    private static RaffinertQueryable<TResult> Wrap<TResult>(IQueryable<TResult> query) =>
+        RaffinertQueryable<TResult>.Create(query);
+
+    // Entity Framework 6 implements Include and AsNoTracking by looking for public methods with these
+    // names on the query object and silently ignores queries without them. They are declared on the
+    // runtime type only: on the public type they would hide EF Core's extension methods.
+    private sealed class RuntimeQueryable(IQueryable<T> query) : RaffinertQueryable<T>(query)
+    {
+        public IQueryable<T> Include(string path) =>
+            Create(EntityFramework6Query.Apply(UnderlyingQuery, nameof(Include), path));
+
+        public IQueryable<T> AsNoTracking() =>
+            Create(EntityFramework6Query.Apply(UnderlyingQuery, nameof(AsNoTracking)));
+    }
 }
 
 /// <summary>
 /// Represents an ordered query-syntax expansion boundary backed by an existing LINQ provider.
 /// </summary>
 /// <typeparam name="T">The type of query element.</typeparam>
-public sealed class RaffinertOrderedQueryable<T> : RaffinertQueryable<T>, IOrderedQueryable<T>
+public class RaffinertOrderedQueryable<T> : RaffinertQueryable<T>, IOrderedQueryable<T>
 {
-    internal RaffinertOrderedQueryable(IOrderedQueryable<T> underlyingQuery)
+    private protected RaffinertOrderedQueryable(IOrderedQueryable<T> underlyingQuery)
         : base(underlyingQuery)
     {
     }
@@ -216,7 +234,7 @@ public sealed class RaffinertOrderedQueryable<T> : RaffinertQueryable<T>, IOrder
     {
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
 
-        return new RaffinertOrderedQueryable<T>(Queryable.ThenBy(
+        return Create(Queryable.ThenBy(
             (IOrderedQueryable<T>)UnderlyingQuery,
             ExpressionExpander.Expand(keySelector)));
     }
@@ -226,8 +244,21 @@ public sealed class RaffinertOrderedQueryable<T> : RaffinertQueryable<T>, IOrder
     {
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
 
-        return new RaffinertOrderedQueryable<T>(Queryable.ThenByDescending(
+        return Create(Queryable.ThenByDescending(
             (IOrderedQueryable<T>)UnderlyingQuery,
             ExpressionExpander.Expand(keySelector)));
+    }
+
+    internal static RaffinertOrderedQueryable<T> Create(IOrderedQueryable<T> query) =>
+        new RuntimeOrderedQueryable(query);
+
+    // See RaffinertQueryable<T>.RuntimeQueryable.
+    private sealed class RuntimeOrderedQueryable(IOrderedQueryable<T> query) : RaffinertOrderedQueryable<T>(query)
+    {
+        public IQueryable<T> Include(string path) =>
+            Create(EntityFramework6Query.Apply(UnderlyingQuery, nameof(Include), path));
+
+        public IQueryable<T> AsNoTracking() =>
+            Create(EntityFramework6Query.Apply(UnderlyingQuery, nameof(AsNoTracking)));
     }
 }

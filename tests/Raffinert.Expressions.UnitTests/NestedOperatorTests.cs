@@ -71,11 +71,10 @@ public class NestedOperatorTests
     [Fact]
     public void WrappersThatCannotBeResolvedStillWorkInMemory()
     {
-        var factory = Expr<Node>.Create(node => node.Values.Any(AtLeast(2)));
         var rowDependent = Expr<Node>.Create(node => node.Values.Any(AtLeast(node.Limit)));
 
-        Assert.Contains(nameof(PredicateEnumerableExtensions), Methods(factory.GetExpandedExpression()));
-        Assert.True(factory.Invoke(new Node { Values = [1, 2] }));
+        Assert.Contains(nameof(PredicateEnumerableExtensions), Methods(rowDependent.GetExpandedExpression()));
+        Assert.True(rowDependent.Invoke(new Node { Values = [1, 2], Limit = 2 }));
         Assert.False(rowDependent.Invoke(new Node { Values = [1, 2], Limit = 3 }));
     }
 

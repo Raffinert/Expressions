@@ -1,5 +1,25 @@
 # Changelog
 
+## Raffinert.Expressions 2.7.0
+
+- Wrappers can be created inside an expression: `order.Lines.Any(cheap.Or(expensive))`, `Rules.PlacedAfter(cutoff).Invoke(order)`, or a conditional that picks a wrapper. Their arguments must not depend on a lambda parameter. Previously `Invoke` on such a target failed, and EF Core could not translate the operator call.
+- **Behavior change:** a factory call passed to an operator inside a wrapper, such as `Expr<Order>.Create(order => order.Lines.Any(AmountAbove(limit)))`, now runs once, when the enclosing wrapper is first expanded. Previously it ran on every in-memory evaluation and read the current `limit`. Constructor calls and properties already worked this way.
+- A factory can call itself if a conditional expression that does not depend on the row ends the recursion, such as `depth < 3 ? ... : null`. Only the branch that applies is expanded.
+- A factory, constructor or property that refers to itself without an end now fails with an explanation instead of a stack overflow. Operator calls such as `Any(wrapper)` keep working in memory.
+- When the target of `Invoke` is null, the error says so and names the variable.
+- Members of an object created as an `Invoke` argument, such as `rule.Invoke(new Input { Limit = order.Limit })`, are replaced with the assigned values when the member only stores its value. Entity Framework 6 no longer adds a `CASE` expression for Boolean members.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.2.0
+
+- Lowered the minimum EF Core 10 version from 10.0.11 to 10.0.0.
+- Updated the minimum Core dependency to 2.7.0.
+
+## Raffinert.Expressions.QuerySyntax 2.1.0
+
+- `ToListAsync`, `ToArrayAsync` and `await foreach` work on Entity Framework 6 queries after `AsRaffinertQuery()`. Previously they compiled but failed.
+- Entity Framework 6 `Include` and `AsNoTracking` work after `AsRaffinertQuery()`. Previously they were silently ignored.
+- Updated the minimum Core dependency to 2.7.0.
+
 ## Raffinert.Expressions 2.6.0
 
 - Added `Expr.Create`, which infers both types when wrapping an existing expression: `Expr.Create(isOpen)` instead of `Expr<Order>.Create(isOpen)`. It also accepts a lambda with a typed parameter: `Expr.Create((Order order) => order.Total)`.

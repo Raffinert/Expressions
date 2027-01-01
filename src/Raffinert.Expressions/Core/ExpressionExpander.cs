@@ -5,6 +5,13 @@ namespace Raffinert.Expressions;
 
 internal static class ExpressionExpander
 {
+    private const int MaxCreatedWrapperDepth = 64;
+
+    // A factory, constructor or getter returns a new wrapper on every call, so the identity-based
+    // cycle check cannot see that it refers to itself. The depth is kept per thread because
+    // composing wrappers can start another expansion inside the current one.
+    [ThreadStatic] private static int _createdWrapperDepth;
+
     public static Expression<TDelegate> Expand<TDelegate>(Expression<TDelegate> expression)
         where TDelegate : Delegate
         => (Expression<TDelegate>)Expand((Expression)expression);
@@ -35,7 +42,8 @@ internal static class ExpressionExpander
         {
             if (node.Object == null || !IsInvocationMarker(node.Method, node.Object.Type))
             {
-                if (LinqOperatorMap.IsExprOperator(node.Method) && TryExpandExprOperator(node, out var standardCall))
+                if (LinqOperatorMap.IsExprOperator(node.Method) &&
+                    TryExpandOrKeep(node.Arguments.Skip(1), () => ExpandExprOperator(node), out var standardCall))
                     return standardCall;
 
                 // Resolve delegate-typed arguments to preserve callback expansion.
@@ -58,18 +66,72 @@ internal static class ExpressionExpander
             return base.VisitLambda(node);
         }
 
-        // source.Any(wrapper) becomes source.Any(x => ...), which providers can translate.
-        // A wrapper that cannot be resolved here, or that refers to itself, still works when the
-        // expression is evaluated in memory, so such calls are left as they are.
-        private bool TryExpandExprOperator(MethodCallExpression node, out Expression expanded)
+        // The condition that ends a recursive factory, such as depth < 3, is evaluated together with
+        // the factory call it guards: expanding the dead branch as well would never end.
+        protected override Expression VisitConditional(ConditionalExpression node)
         {
-            expanded = null!;
+            if (!CreatedWrapperFinder.Contains(node.IfTrue, node.IfFalse) ||
+                !SafeValueEvaluator.TryEvaluateClosed(node.Test, out var test))
+                return base.VisitConditional(node);
+
+            var branch = Visit((bool)test! ? node.IfTrue : node.IfFalse)!;
+            return branch.Type == node.Type ? branch : Expression.Convert(branch, node.Type);
+        }
+
+        // Counts the nesting of wrappers that are created during expansion.
+        private static TResult WithCreatedWrapper<TResult>(IEnumerable<Expression> targets, Func<TResult> expand)
+        {
+            if (targets.All(SafeValueEvaluator.IsFieldOnlyAccess)) return expand();
+
+            if (_createdWrapperDepth == MaxCreatedWrapperDepth)
+            {
+                throw new WrapperNestingException(
+                    $"Expanding an expression created more than {MaxCreatedWrapperDepth} nested expression instances. " +
+                    "A factory method, constructor or property probably refers to itself without an end. " +
+                    "To limit the recursion, guard the nested call with a conditional expression that does not depend on the row, " +
+                    "such as 'depth < 3 ? ... : null'.");
+            }
+
+            _createdWrapperDepth++;
+            try
+            {
+                return expand();
+            }
+            finally
+            {
+                _createdWrapperDepth--;
+            }
+        }
+
+        // Calls that also work when the expression is evaluated in memory stay as they are if their
+        // wrapper cannot be resolved or never stops creating further wrappers.
+        private static bool TryExpandOrKeep<TExpression>(
+            IEnumerable<Expression> targets, Func<TExpression?> expand, out TExpression expanded)
+            where TExpression : Expression
+        {
+            // Only the outermost call gives up: trying again at every level would take exponential time.
+            var outermost = _createdWrapperDepth == 0;
+            try
+            {
+                expanded = WithCreatedWrapper(targets, expand)!;
+                return expanded != null;
+            }
+            catch (WrapperNestingException) when (outermost)
+            {
+                expanded = null!;
+                return false;
+            }
+        }
+
+        // source.Any(wrapper) becomes source.Any(x => ...), which providers can translate.
+        private Expression? ExpandExprOperator(MethodCallExpression node)
+        {
             var wrappers = new IExpr[node.Arguments.Count - 1];
             for (var i = 0; i < wrappers.Length; i++)
             {
-                if (!SafeValueEvaluator.TryEvaluate(node.Arguments[i + 1], out var value) ||
+                if (!SafeValueEvaluator.TryEvaluateClosed(node.Arguments[i + 1], out var value) ||
                     value is not IExpr wrapper || expansionStack.Contains(wrapper))
-                    return false;
+                    return null;
                 wrappers[i] = wrapper;
             }
 
@@ -86,17 +148,27 @@ internal static class ExpressionExpander
                 arguments[i + 1] = quoted ? Expression.Quote(lambda) : lambda;
             }
 
-            expanded = Expression.Call(method, arguments);
-            return true;
+            return Expression.Call(method, arguments);
         }
 
-        private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null)
+        private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null) =>
+            WithCreatedWrapper([node.Object!], () => ExpandMarkerCore(node, lambdaReturnType));
+
+        private Expression ExpandMarkerCore(MethodCallExpression node, Type? lambdaReturnType)
         {
-            if (!SafeValueEvaluator.TryEvaluate(node.Object!, out var value) || value == null)
+            if (!SafeValueEvaluator.TryEvaluateClosed(node.Object!, out var value))
             {
                 throw new InvalidOperationException(
                     $"Unable to resolve expression instance for invocation marker '{node.Method.DeclaringType?.FullName}.{node.Method.Name}'. " +
-                    "Only constant, closure-rooted member, static member, and direct constructor targets can be expanded.");
+                    "The instance must not depend on a lambda parameter, such as the query's row, or on a value known only to the query provider.");
+            }
+
+            if (value == null)
+            {
+                throw new InvalidOperationException(
+                    $"The expression instance '{SafeValueEvaluator.Describe(node.Object!)}' used by invocation marker " +
+                    $"'{node.Method.DeclaringType?.FullName}.{node.Method.Name}' is null. " +
+                    "Expansion needs an instance even if the call is in a branch that is never evaluated.");
             }
 
             if (value is not IExpr expansionSource)
@@ -124,7 +196,7 @@ internal static class ExpressionExpander
             var boundArgument = inner.Parameters[0].Type == argument.Type
                 ? argument
                 : Expression.Convert(argument, inner.Parameters[0].Type);
-            var body = new ReplaceExpressionVisitor(inner.Parameters[0], boundArgument).Visit(inner.Body)!;
+            var body = new InvocationArgumentBinder(inner.Parameters[0], boundArgument).Visit(inner.Body)!;
 
             if (node.Method.Name == nameof(Expr<,>.InvokeOrDefault) && CanBeNull(argument.Type))
             {
@@ -164,7 +236,7 @@ internal static class ExpressionExpander
         protected override Expression VisitMember(MemberExpression node)
         {
             // A final field can still have a getter/constructor in its receiver chain.
-            if (IsFieldOnlyAccess(node) && typeof(Delegate).IsAssignableFrom(node.Type) &&
+            if (SafeValueEvaluator.IsFieldOnlyAccess(node) && typeof(Delegate).IsAssignableFrom(node.Type) &&
                 SafeValueEvaluator.TryEvaluate(node, out var value) && TryExpandDelegate(value, node.Type, out var expression))
             {
                 return expression;
@@ -180,20 +252,11 @@ internal static class ExpressionExpander
         {
             // Opaque receiver chains must be read to identify a marker only when used as callbacks.
             // Merely carrying one leaves its evaluation to the eventual execution provider.
-            if (node is MemberExpression && !IsFieldOnlyAccess(node) && typeof(Delegate).IsAssignableFrom(node.Type) &&
+            if (node is MemberExpression && !SafeValueEvaluator.IsFieldOnlyAccess(node) && typeof(Delegate).IsAssignableFrom(node.Type) &&
                 SafeValueEvaluator.TryEvaluate(node, out var value) && TryExpandDelegate(value, node.Type, out var expression))
                 return expression;
             return Visit(node)!;
         }
-
-        private static bool IsFieldOnlyAccess(Expression? node) => node switch
-        {
-            null or ConstantExpression => true,
-            MemberExpression { Member: FieldInfo } member => IsFieldOnlyAccess(member.Expression),
-            UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs } conversion =>
-                IsFieldOnlyAccess(conversion.Operand),
-            _ => false
-        };
 
         private bool TryResolveMethodGroup(
             Expression targetExpression, MethodInfo method, Type delegateType, out LambdaExpression expression)
@@ -206,14 +269,10 @@ internal static class ExpressionExpander
                 return false;
             }
 
-            if (SafeValueEvaluator.TryEvaluate(targetExpression, out var target) && target is IExpr expansionSource)
-            {
-                expression = ExprAdapter.AdaptToDelegate(ExpandNested(expansionSource), delegateType);
-                return true;
-            }
-
-            expression = null!;
-            return false;
+            return TryExpandOrKeep([targetExpression], () =>
+                SafeValueEvaluator.TryEvaluateClosed(targetExpression, out var target) && target is IExpr expansionSource
+                    ? ExprAdapter.AdaptToDelegate(ExpandNested(expansionSource), delegateType)
+                    : null, out expression);
         }
 
         private bool TryExpandDelegate(object? value, Type delegateType, out LambdaExpression expression)
@@ -311,6 +370,30 @@ internal static class ExpressionExpander
         private static bool CanBeNull(Type type)
         {
             return !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
+        }
+
+        // Finds wrappers whose targets run more than getters and constructors, such as factory calls.
+        private sealed class CreatedWrapperFinder : ExpressionVisitor
+        {
+            private bool _found;
+
+            public static bool Contains(params Expression[] nodes)
+            {
+                var finder = new CreatedWrapperFinder();
+                foreach (var node in nodes) finder.Visit(node);
+                return finder._found;
+            }
+
+            public override Expression? Visit(Expression? node) => _found ? node : base.Visit(node);
+
+            protected override Expression VisitMethodCall(MethodCallExpression node)
+            {
+                IEnumerable<Expression> targets =
+                    node.Object != null && IsInvocationMarker(node.Method, node.Object.Type) ? [node.Object] :
+                    LinqOperatorMap.IsExprOperator(node.Method) ? node.Arguments.Skip(1) : [];
+                _found = targets.Any(target => !SafeValueEvaluator.IsDirect(target));
+                return base.VisitMethodCall(node);
+            }
         }
     }
 }
