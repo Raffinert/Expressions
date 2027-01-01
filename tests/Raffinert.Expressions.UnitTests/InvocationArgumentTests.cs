@@ -45,14 +45,29 @@ public class InvocationArgumentTests
     public void MembersWithTheirOwnBehaviorAreKept()
     {
         var trimmed = Expr<Input>.Create(input => input.Trimmed);
+        var fieldBacked = Expr<Input>.Create(input => input.FieldBacked);
         var computed = Expr<Input>.Create(input => input.Computed);
         var missing = Expr<Input>.Create(input => input.Default);
         var polymorphic = Expr<Base>.Create(input => input.Value);
 
         Assert.Equal("a", Expr<Row>.Create(row => trimmed.Invoke(new Input { Trimmed = " a " })).Invoke(new Row()));
+        Assert.Equal("a", Expr<Row>.Create(row => fieldBacked.Invoke(new Input { FieldBacked = " a " })).Invoke(new Row()));
         Assert.Equal(6, Expr<Row>.Create(row => computed.Invoke(new Input { Limit = 3 })).Invoke(new Row()));
         Assert.Equal(7, Expr<Row>.Create(row => missing.Invoke(new Input { Limit = 3 })).Invoke(new Row()));
         Assert.Equal(2, Expr<Row>.Create(row => polymorphic.Invoke(new Derived { Value = 1 })).Invoke(new Row()));
+    }
+
+    [Fact]
+    public void SettersThatRunAfterTheAssignmentAreKept()
+    {
+        var limit = Expr<Input>.Create(input => input.Limit);
+
+        var changed = Expr<Row>.Create(row => limit.Invoke(new Input { Limit = row.Total, DoubleLimit = 4 }));
+        var overwritten = Expr<Row>.Create(row => limit.Invoke(new Input { DoubleLimit = 4, Limit = row.Total }));
+
+        Assert.Equal(8, changed.Invoke(new Row { Total = 1 }));
+        Assert.Equal(1, overwritten.Invoke(new Row { Total = 1 }));
+        Assert.Equal("row => row.Total", overwritten.GetExpandedExpression().ToString());
     }
 
     [Fact]
@@ -87,7 +102,9 @@ public class InvocationArgumentTests
         public bool Flag;
         public Input Inner { get; set; } = null!;
         public int Default { get; set; } = 7;
+        public string FieldBacked { get; set => field = value.Trim(); } = "";
         public int Computed => Limit * 2;
+        public int DoubleLimit { get => Limit * 2; set => Limit = value * 2; }
         public string Trimmed { get => _trimmed; set => _trimmed = value.Trim(); }
     }
 

@@ -29,19 +29,37 @@ internal sealed class InvocationArgumentBinder(ParameterExpression parameter, Ex
 
     private static Expression? FindAssignedValue(Expression created, MemberInfo member) => created switch
     {
-        MemberInitExpression { NewExpression.Arguments.Count: 0 } initializer when StoresAssignedValue(created.Type, member) =>
-            initializer.Bindings.LastOrDefault(binding => new MemberIdentityComparer(created.Type).Equals(binding.Member, member))
-                is MemberAssignment assignment ? assignment.Expression : null,
+        MemberInitExpression { NewExpression.Arguments.Count: 0 } initializer =>
+            FindAssignedValue(initializer, member),
         NewExpression { Members: { } members } anonymous when
             anonymous.Type.IsDefined(typeof(CompilerGeneratedAttribute), false) =>
             anonymous.Arguments.Where((_, index) => members[index].Name == member.Name).FirstOrDefault(),
         _ => null
     };
 
+    private static Expression? FindAssignedValue(MemberInitExpression initializer, MemberInfo member)
+    {
+        var comparer = new MemberIdentityComparer(initializer.Type);
+
+        // Going back from the last binding, every one must only store its value: a setter that
+        // runs after the assignment could change the member again.
+        foreach (var binding in initializer.Bindings.Reverse())
+        {
+            if (binding is not MemberAssignment assignment || !StoresAssignedValue(initializer.Type, binding.Member))
+                return null;
+            if (comparer.Equals(binding.Member, member)) return assignment.Expression;
+        }
+
+        return null;
+    }
+
     // A property with its own accessor code may return something else than what was assigned to it.
+    // The compiler marks the accessors of automatic properties; a backing field alone proves nothing,
+    // because an accessor that uses the field keyword has one as well.
     private static bool StoresAssignedValue(Type createdType, MemberInfo member) =>
         member is FieldInfo ||
-        member is PropertyInfo { GetMethod: { } getter } &&
+        member is PropertyInfo { GetMethod: { } getter, SetMethod: { } setter } &&
         (!getter.IsVirtual || getter.IsFinal || member.DeclaringType == createdType) &&
-        member.DeclaringType?.GetField($"<{member.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic) != null;
+        getter.IsDefined(typeof(CompilerGeneratedAttribute), false) &&
+        setter.IsDefined(typeof(CompilerGeneratedAttribute), false);
 }
