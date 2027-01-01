@@ -31,6 +31,8 @@ A reference-identity stack detects cycles and produces an `InvalidOperationExcep
 
 The engine never introduces `Expression.Invoke`.
 
+An inlined body keeps its declared result type through a `Convert` node when it becomes an operand, so operators such as reference equality keep their meaning. When it becomes the whole body of a lambda, a narrower reference type is returned as is, like the C# compiler does; EF Core does not translate a collection selector wrapped in an upcast.
+
 ## Cross-composition and `Then`
 
 Because all semantic wrappers implement the same internal contract, nested expansion does not distinguish between conditions and projections. A Boolean output can be inserted into a member initializer, and a scalar/object projection can be inserted into a condition.
