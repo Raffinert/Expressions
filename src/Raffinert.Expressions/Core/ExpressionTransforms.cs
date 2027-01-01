@@ -21,15 +21,6 @@ public static class ExpressionTransforms
         return BooleanExpressionComposer.And(left, right);
     }
 
-    /// <summary>Combines two predicates using AND when the condition is true; otherwise returns the left predicate.</summary>
-    /// <remarks>The condition selects the tree shape while composing; it is not part of the resulting expression.</remarks>
-    public static Expression<Func<T, bool>> AndIf<T>(
-        Expression<Func<T, bool>> left, bool condition, Expression<Func<T, bool>> right)
-    {
-        if (left == null) throw new ArgumentNullException(nameof(left));
-        return condition ? And(left, right) : left;
-    }
-
     /// <summary>Combines two predicates using short-circuiting OR.</summary>
     public static Expression<Func<T, bool>> Or<T>(
         Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)
@@ -37,15 +28,6 @@ public static class ExpressionTransforms
         if (left == null) throw new ArgumentNullException(nameof(left));
         if (right == null) throw new ArgumentNullException(nameof(right));
         return BooleanExpressionComposer.Or(left, right);
-    }
-
-    /// <summary>Combines two predicates using OR when the condition is true; otherwise returns the left predicate.</summary>
-    /// <remarks>The condition selects the tree shape while composing; it is not part of the resulting expression.</remarks>
-    public static Expression<Func<T, bool>> OrIf<T>(
-        Expression<Func<T, bool>> left, bool condition, Expression<Func<T, bool>> right)
-    {
-        if (left == null) throw new ArgumentNullException(nameof(left));
-        return condition ? Or(left, right) : left;
     }
 
     /// <summary>Negates a predicate.</summary>

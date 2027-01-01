@@ -148,7 +148,6 @@ No parameter replacement visitors, no `Expression.Invoke`, and no registration: 
 | Goal | Methods | Since Core |
 | --- | --- | --- |
 | Combine predicates | `And(left, right)`, `Or(left, right)`, `Not(expression)` | 2.5.0 |
-| Combine a predicate only when a flag is set | `AndIf(left, condition, right)`, `OrIf(left, condition, right)` | 2.5.0 |
 | Apply one expression to the result of another | `Then(first, next)` | 2.5.0 |
 | Change individual DTO members | `SetBinding`, `RemoveBinding`, `EditBindings` | 2.4.0 |
 | Combine DTO projections | `MergeBindings`, `Extend` | 2.3.0 |
@@ -175,6 +174,15 @@ var rows = await db.Documents.Select(detail).ToListAsync();
 These methods share their rules and restrictions with the `Expr` methods described below. They never compile delegates, and they do not expand `Invoke` calls.
 
 Choose `Expr` when you want to call one expression inside another with `Invoke`, or evaluate it in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression, and `GetExpandedExpression()` returns one.
+
+For optional filters, chain `AndIf`/`OrIf` on `Expr` or use `PredicateBuilder<T>`; both accept ordinary lambdas:
+
+```csharp
+Expression<Func<Order, bool>> filter = Expr<Order>.Create(isOpen)
+    .AndIf(customerId is not null, order => order.CustomerId == customerId)
+    .AndIf(onlyVip, order => order.Customer.IsVip)
+    .GetExpandedExpression();
+```
 
 ## Edit individual projection bindings
 

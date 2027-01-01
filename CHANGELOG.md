@@ -4,7 +4,7 @@
 
 - Wrappers passed to this library's LINQ operators inside another expression, such as `order.Lines.Any(validLine)` or `order.Lines.Where(validLine).Select(lineDto)`, are now expanded to the standard `Enumerable` or `Queryable` operators, so providers can translate them. Previously EF Core rejected such queries. Wrappers that cannot be resolved during expansion (factory calls, row-dependent targets) and self-referencing wrappers stay unexpanded and keep working in memory.
 - `Then` accepts a lambda: `price.Then(value => value * 2)`.
-- Added `And`, `AndIf`, `Or`, `OrIf`, `Not` and `Then` for native `Expression<Func<...>>` trees to `ExpressionTransforms`.
+- Added `And`, `Or`, `Not` and `Then` for native `Expression<Func<...>>` trees to `ExpressionTransforms`.
 
 ## Raffinert.Expressions.EntityFrameworkCore 2.1.5
 
