@@ -30,6 +30,18 @@ public class NativeCompositionTests
     }
 
     [Fact]
+    public void ConditionalCompositionCombinesOnlyWhenEnabled()
+    {
+        Assert.Equal(ExpressionTransforms.And(Long, StartsWithA).ToString(),
+            ExpressionTransforms.AndIf(Long, true, StartsWithA).ToString());
+        Assert.Equal(ExpressionTransforms.Or(Long, StartsWithA).ToString(),
+            ExpressionTransforms.OrIf(Long, true, StartsWithA).ToString());
+
+        Assert.Same(Long, ExpressionTransforms.AndIf(Long, false, StartsWithA));
+        Assert.Same(Long, ExpressionTransforms.OrIf(Long, false, StartsWithA));
+    }
+
+    [Fact]
     public void NativeThenInlinesBothBodies()
     {
         Expression<Func<string, int>> length = text => text.Length;
@@ -64,6 +76,9 @@ public class NativeCompositionTests
         Assert.Equal("next", Assert.Throws<ArgumentNullException>(() => length.Then((Expression<Func<int, int>>)null!)).ParamName);
         Assert.Equal("left", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.And(missing, Long)).ParamName);
         Assert.Equal("right", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.Or(Long, missing)).ParamName);
+        Assert.Equal("left", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.AndIf(missing, false, Long)).ParamName);
+        Assert.Equal("left", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.OrIf(missing, false, Long)).ParamName);
+        Assert.Equal("right", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.AndIf(Long, true, missing)).ParamName);
         Assert.Equal("expression", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.Not(missing)).ParamName);
         Assert.Equal("first", Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.Then(missing, x => x)).ParamName);
     }

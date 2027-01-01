@@ -148,6 +148,7 @@ No parameter replacement visitors, no `Expression.Invoke`, and no registration: 
 | Goal | Methods | Since Core |
 | --- | --- | --- |
 | Combine predicates | `And(left, right)`, `Or(left, right)`, `Not(expression)` | 2.5.0 |
+| Combine a predicate only when a flag is set | `AndIf(left, condition, right)`, `OrIf(left, condition, right)` | 2.5.0 |
 | Apply one expression to the result of another | `Then(first, next)` | 2.5.0 |
 | Change individual DTO members | `SetBinding`, `RemoveBinding`, `EditBindings` | 2.4.0 |
 | Combine DTO projections | `MergeBindings`, `Extend` | 2.3.0 |
