@@ -66,6 +66,23 @@ public sealed class EntityFramework6Tests : IClassFixture<EntityFramework6Tests.
         Assert.Equal(["Desk"], names);
     }
 
+    [Fact]
+    public async Task OrdinaryExpressionWithTwoParametersIsTranslated()
+    {
+        System.Linq.Expressions.Expression<Func<Ef6Order, Ef6Line, bool>> visible =
+            (order, line) => !line.Hidden || order.Owner == 7;
+        System.Linq.Expressions.Expression<Func<Ef6Order, bool>> filter =
+            order => order.Lines.Any(line => Expr.Invoke(visible, order, line));
+
+        var byWrapper = await _db.Orders.Where(Expr.Create(filter))
+            .Select(order => order.Name).ToListAsync();
+        var byExpand = await _db.Orders.Where(ExpressionTransforms.Expand(filter))
+            .Select(order => order.Name).ToListAsync();
+
+        Assert.Equal(["Desk"], byWrapper);
+        Assert.Equal(byWrapper, byExpand);
+    }
+
     private static Expr<Ef6Line, bool> AmountAbove(int limit) => Expr<Ef6Line>.Create(line => line.Amount > limit);
 
     public sealed class Viewer

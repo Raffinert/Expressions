@@ -40,7 +40,7 @@ internal static class ExpressionExpander
     {
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (node.Object == null || !IsInvocationMarker(node.Method, node.Object.Type))
+            if (!IsInvocationMarker(node))
             {
                 if (LinqOperatorMap.IsExprOperator(node.Method) &&
                     TryExpandOrKeep(node.Arguments.Skip(1), () => ExpandExprOperator(node), out var standardCall))
@@ -59,8 +59,7 @@ internal static class ExpressionExpander
         {
             // Like C#, let a lambda return a narrower reference type without a Convert node:
             // providers reject an upcast around a collection selector's body.
-            if (node.Body is MethodCallExpression { Object: { } target } call &&
-                IsInvocationMarker(call.Method, target.Type))
+            if (node.Body is MethodCallExpression call && IsInvocationMarker(call))
                 return node.Update(ExpandMarker(call, lambdaReturnType: node.ReturnType), node.Parameters);
 
             return base.VisitLambda(node);
@@ -152,7 +151,54 @@ internal static class ExpressionExpander
         }
 
         private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null) =>
-            WithCreatedWrapper([node.Object!], () => ExpandMarkerCore(node, lambdaReturnType));
+            WithCreatedWrapper(GetMarkerTargets(node), () => IsStaticMarker(node.Method)
+                ? ExpandStaticMarker(node, lambdaReturnType)
+                : ExpandMarkerCore(node, lambdaReturnType));
+
+        // Expr.Invoke(rule, x, y) calls an ordinary lambda that has no wrapper and no cache.
+        private Expression ExpandStaticMarker(MethodCallExpression node, Type? lambdaReturnType)
+        {
+            var lambda = ResolveLambda(node.Arguments[0]);
+            var arguments = new Dictionary<ParameterExpression, Expression>();
+            for (var i = 0; i < lambda.Parameters.Count; i++)
+            {
+                var parameter = lambda.Parameters[i];
+                var argument = Visit(node.Arguments[i + 1])!;
+                arguments.Add(parameter, argument.Type == parameter.Type
+                    ? argument
+                    : Expression.Convert(argument, parameter.Type));
+            }
+
+            if (!expansionStack.Add(lambda))
+                throw new InvalidOperationException("Expression composition cycle detected: an expression passed to 'Expr.Invoke' calls itself.");
+
+            try
+            {
+                // The arguments are substituted first because one of them can be an expression that the body calls.
+                return FinishInvocation(new InvocationArgumentBinder(arguments).Visit(lambda.Body)!, node, lambdaReturnType);
+            }
+            finally
+            {
+                expansionStack.Remove(lambda);
+            }
+        }
+
+        private static LambdaExpression ResolveLambda(Expression target)
+        {
+            // A lambda written in place may use parameters of the enclosing lambdas.
+            if (target is UnaryExpression { NodeType: ExpressionType.Quote, Operand: LambdaExpression inline }) return inline;
+
+            if (!SafeValueEvaluator.TryEvaluateClosed(target, out var value))
+            {
+                throw new InvalidOperationException(
+                    $"Unable to resolve the expression '{SafeValueEvaluator.Describe(target)}' passed to 'Expr.Invoke'. " +
+                    "It must not depend on a lambda parameter, such as the query's row, or on a value known only to the query provider.");
+            }
+
+            return value as LambdaExpression ?? throw new InvalidOperationException(
+                $"The expression '{SafeValueEvaluator.Describe(target)}' passed to 'Expr.Invoke' is null. " +
+                "Expansion needs an instance even if the call is in a branch that is never evaluated.");
+        }
 
         private Expression ExpandMarkerCore(MethodCallExpression node, Type? lambdaReturnType)
         {
@@ -196,7 +242,10 @@ internal static class ExpressionExpander
             var boundArgument = inner.Parameters[0].Type == argument.Type
                 ? argument
                 : Expression.Convert(argument, inner.Parameters[0].Type);
-            var body = new InvocationArgumentBinder(inner.Parameters[0], boundArgument).Visit(inner.Body)!;
+            var body = new InvocationArgumentBinder(new Dictionary<ParameterExpression, Expression>
+            {
+                [inner.Parameters[0]] = boundArgument
+            }).Visit(inner.Body)!;
 
             if (node.Method.Name == nameof(Expr<,>.InvokeOrDefault) && CanBeNull(argument.Type))
             {
@@ -206,6 +255,11 @@ internal static class ExpressionExpander
                     body);
             }
 
+            return FinishInvocation(body, node, lambdaReturnType);
+        }
+
+        private Expression FinishInvocation(Expression body, MethodCallExpression node, Type? lambdaReturnType)
+        {
             if (body.Type != node.Type &&
                 (lambdaReturnType == null || !ExprAdapter.IsReferenceAssignable(lambdaReturnType, body.Type)))
                 body = Expression.Convert(body, node.Type);
@@ -344,6 +398,17 @@ internal static class ExpressionExpander
             return false;
         }
 
+        private static bool IsInvocationMarker(MethodCallExpression node) =>
+            node.Object == null ? IsStaticMarker(node.Method) : IsInvocationMarker(node.Method, node.Object.Type);
+
+        private static bool IsStaticMarker(MethodInfo method) =>
+            method.DeclaringType == typeof(Expr) && method.Name == nameof(Expr.Invoke);
+
+        // What has to be evaluated to find the called expression; a lambda written in place needs nothing.
+        private static Expression[] GetMarkerTargets(MethodCallExpression node) =>
+            node.Object != null ? [node.Object] :
+            node.Arguments[0].NodeType == ExpressionType.Quote ? [] : [node.Arguments[0]];
+
         // Recognize concrete implementations without evaluating the receiver:
         // non-marker methods (including ordinary Invoke methods) must retain their
         // usual side effects and evaluation timing.
@@ -386,7 +451,7 @@ internal static class ExpressionExpander
             protected override Expression VisitMethodCall(MethodCallExpression node)
             {
                 IEnumerable<Expression> targets =
-                    node.Object != null && IsInvocationMarker(node.Method, node.Object.Type) ? [node.Object] :
+                    IsInvocationMarker(node) ? GetMarkerTargets(node) :
                     LinqOperatorMap.IsExprOperator(node.Method) ? node.Arguments.Skip(1) :
                     GetMethodGroupTarget(node) is { } target ? [target] : [];
                 _found = targets.Any(expression => !SafeValueEvaluator.IsDirect(expression));

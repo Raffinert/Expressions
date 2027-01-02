@@ -134,7 +134,7 @@ var detail = ExpressionTransforms.Extend(summary, d => new DocumentDetailDto
 var docs = await db.Documents.Select(detail).ToListAsync();
 ```
 
-Use the static methods `ExpressionTransforms.MergeBindings(first, second)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)` for the corresponding transformations. These are not extension methods, and do not expand marker calls or compile delegates. Supply expanded inputs if they contain Raffinert markers.
+Use the static methods `ExpressionTransforms.MergeBindings(first, second)`, `AdaptSource<TSource, TResult, TNewSource>(expression)`, `AdaptResult<TSource, TResult, TNewResult>(expression)` and `Adapt<TSource, TResult, TNewSource, TNewResult>(expression)` for the corresponding transformations. These are not extension methods, and do not expand marker calls or compile delegates. If inputs contain Raffinert markers, expand them first: with `ExpressionTransforms.Expand(expression)` on Core 2.8.0+, or through an `Expr`.
 
 ## Adapting compatible structures
 

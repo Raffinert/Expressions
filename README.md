@@ -52,6 +52,36 @@ Prefer to keep plain `Expression<Func<...>>` in your code? See [Use it without `
 
 *Examples use illustrative models and assume an existing `DbContext` and the usual provider-specific LINQ imports. The resulting expression must still be supported by the LINQ provider.*
 
+## How it differs from LINQKit
+
+Both libraries let one expression call another. The difference is who has to expand the result:
+
+```csharp
+// LINQKit: a plain expression that still contains the call
+Expression<Func<Order, bool>> needsReview = order =>
+    isOpen.Invoke(order) && order.Total > 1000m;
+
+db.Orders.Where(needsReview);                 // EF Core cannot translate it
+db.Orders.AsExpandable().Where(needsReview);  // works
+```
+
+```csharp
+// Raffinert.Expressions: the rule expands itself
+var needsReview = Expr<Order>.Create(order =>
+    isOpen.Invoke(order) && order.Total > 1000m);
+
+db.Orders.Where(needsReview);                 // works
+```
+
+- **Nest rules at any depth.** The code that writes the query does not need to know what a rule is made of.
+- **The type tells you what you have.** Composition methods belong to `Expr`; they do not appear on every `Expression<...>` in your project.
+- **The same rule works in memory.** `needsReview.Invoke(order)` runs a cached delegate.
+- **Projections compose too.** [Extend a base DTO projection](#extend-a-base-projection) or [replace individual bindings](#edit-individual-projection-bindings).
+
+LINQKit may suit you better if you rely on its `[Expandable]` methods, or want calls expanded inside ordinary query lambdas on EF Core versions before 10. LINQKit can enable that for a whole `DbContext` with `WithExpressionExpanding()`. The equivalent here, [`UseRaffinertExpressions()`](#packages-and-ef-core-integration), supports EF Core 10 and 11; you need it only when `Invoke` is written directly in a query lambda, as in `db.Orders.Where(order => isOpen.Invoke(order))`.
+
+The [comparison example](examples/LinqKitComparison/README.md) runs the same queries with both libraries.
+
 ## Define expressions inline or as classes
 
 Create expressions with `Expr<T>.Create(...)` for concise, local definitions:
@@ -147,6 +177,7 @@ No parameter replacement visitors, no `Expression.Invoke`, and no registration: 
 
 | Goal | Methods | Since Core |
 | --- | --- | --- |
+| Call one expression inside another | `Expr.Invoke(rule, x, ...)`, then `Expand(expression)` | 2.8.0 |
 | Combine predicates | `And(left, right)`, `Or(left, right)`, `Not(expression)` | 2.5.0 |
 | Apply one expression to the result of another | `Then(first, next)` | 2.5.0 |
 | Change individual DTO members | `SetBinding`, `RemoveBinding`, `EditBindings` | 2.4.0 |
@@ -171,9 +202,18 @@ var detail = ExpressionTransforms.Extend(summary, document => new DocumentDetail
 var rows = await db.Documents.Select(detail).ToListAsync();
 ```
 
-These methods share their rules and restrictions with the `Expr` methods described below. They never compile delegates, and they do not expand `Invoke` calls.
+These methods share their rules and restrictions with the `Expr` methods described below. They never compile delegates, and only `Expand` replaces `Invoke` calls: apply it before the other methods if an expression contains such calls.
 
-Choose `Expr` when you want to call one expression inside another with `Invoke`, or evaluate it in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression (since Core 2.6.0, `Expr.Create(isOpen)` infers both types), and `GetExpandedExpression()` returns one.
+```csharp
+Expression<Func<Customer, bool>> hasOpenOrders = customer =>
+    customer.Orders.Any(order => Expr.Invoke(isOpen, order));
+
+var customers = await db.Customers
+    .Where(ExpressionTransforms.Expand(hasOpenOrders))
+    .ToListAsync();
+```
+
+Choose `Expr` when you do not want to think about expansion, or to evaluate an expression in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression (since Core 2.6.0, `Expr.Create(isOpen)` infers both types), and `GetExpandedExpression()` returns one.
 
 For optional filters, chain `AndIf`/`OrIf` on `Expr` or use `PredicateBuilder<T>`; both accept ordinary lambdas:
 
@@ -316,9 +356,9 @@ var results = await db.Orders
 
 Nested `Invoke` calls are inlined before query translation. Since Core 2.5.0 you can also pass the wrappers to the nested operators directly: `order.Lines.Any(validLine)` and `order.Lines.Where(validLine).Select(lineDto)` expand to the same query. The query excludes orders with no valid lines and includes only valid line DTOs. This projects a filtered collection; it does not partially load or modify the tracked navigation.
 
-## Expressions with two inputs
+## Expressions with several inputs
 
-`Expr<TSource, TResult>` has one input. If a rule needs a second one, choose by where its value comes from.
+`Expr<TSource, TResult>` has one input. If a rule needs more, choose by where the other values come from.
 
 **The value is known before the query runs:** pass it to a method that creates the expression.
 
@@ -329,28 +369,23 @@ static Expr<Order, bool> TotalAbove(decimal limit) =>
 var largeOrders = await db.Orders.Where(TotalAbove(60m)).ToListAsync();
 ```
 
-To use such an expression inside another one, assign it to a variable first.
+Since Core 2.7.0 you can also call it inside another expression: `TotalAbove(60m).Invoke(order)`.
 
-**Both values come from the query:** put them in a small class and create it with an object initializer.
+**The values come from the query:** write an ordinary expression with up to four parameters and call it with `Expr.Invoke` (since Core 2.8.0).
 
 ```csharp
-public sealed class CustomerOrder
-{
-    public Customer Customer { get; set; }
-    public Order Order { get; set; }
-}
-
-var exceedsLimit = Expr<CustomerOrder>.Create(pair =>
-    pair.Order.Total > pair.Customer.CreditLimit);
+Expression<Func<Customer, Order, bool>> exceedsLimit = (customer, order) =>
+    order.Total > customer.CreditLimit;
 
 var overLimit = Expr<Customer>.Create(customer =>
-    customer.Orders.Any(order => exceedsLimit.Invoke(
-        new CustomerOrder { Customer = customer, Order = order })));
+    customer.Orders.Any(order => Expr.Invoke(exceedsLimit, customer, order)));
 
 var customers = await db.Customers.Where(overLimit).ToListAsync();
 ```
 
-EF Core translates this to a direct comparison of the two columns. Use an object initializer: EF Core could not translate the same query with a tuple or a record created through its constructor.
+EF Core translates this to a direct comparison of the two columns. The called expression can itself use `Expr.Invoke` or call an `Expr`.
+
+On earlier versions, or to get `And`, `Or` and the other `Expr` methods for such a rule, put the values in a small class and pass it with an object initializer: `rule.Invoke(new CustomerOrder { Customer = customer, Order = order })`. EF Core could not translate the same query with a tuple or a record created through its constructor.
 
 ## Packages and EF Core integration
 

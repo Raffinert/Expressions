@@ -17,7 +17,7 @@ Implementations of `GetExpression()` are assumed stable for the lifetime of a wr
 
 ## Invocation expansion
 
-`ExpressionExpander` recognizes only two methods on Raffinert expression objects: `Invoke` and `InvokeOrDefault`.
+`ExpressionExpander` recognizes only two methods on Raffinert expression objects, `Invoke` and `InvokeOrDefault`, and the static `Expr.Invoke(expression, ...)`, which calls an ordinary lambda with one to four parameters. The static form has no wrapper: its lambda is expanded on every use, all arguments are substituted in one pass before its body is visited, and the lambda itself takes part in cycle detection. `ExpressionTransforms.Expand` runs the same expansion on an ordinary expression.
 
 Targets may be constants, captured/static field or property chains, directly constructed expression objects, or any other expression that creates a wrapper, such as `left.Or(right)` or a factory call. Resolution evaluates a target only if nothing in it depends on a lambda parameter or a provider-specific node. Once resolved, the engine expands the referenced lambda, substitutes its sole parameter with the visited call argument, and recursively visits the result. The argument runs wherever the referenced lambda uses it, which can be several times or never, so it must not have side effects. If the argument creates an object, reading a member that only stores its value is replaced with the assigned value, and the object is not created for it.
 
@@ -47,7 +47,7 @@ Because all semantic wrappers implement the same internal contract, nested expan
 
 ## Projection transformations
 
-The public static `ExpressionTransforms` API transforms native typed lambda expressions directly. `Expr` and `IExpr` operations expand their input wrappers first, then invoke the same structural adaptation and binding merge implementation and wrap the result. The native API does not allocate temporary `Expr` instances, expand invocation markers, or compile delegates; inputs must already be suitable for structural transformation and provider translation. Its `And`, `Or`, `Not` and `Then` methods share the implementation of the wrapper operations.
+The public static `ExpressionTransforms` API transforms native typed lambda expressions directly. `Expr` and `IExpr` operations expand their input wrappers first, then invoke the same structural adaptation and binding merge implementation and wrap the result. The native API does not allocate temporary `Expr` instances or compile delegates, and expands invocation markers only in `Expand`; inputs of its other methods must already be suitable for structural transformation and provider translation. Its `And`, `Or`, `Not` and `Then` methods share the implementation of the wrapper operations.
 
 `MergeBindings` normalizes member initializers and supported conditional branches into member-keyed assignments. Constructors must be compatible and parameterless. Conflicts follow the selected policy. Member identity is contextual to the constructed result: property accessors resolve interface implementations and virtual base definitions; fields and resulting accessor identities use declaration identity (declaring type, module, metadata token). Hidden members remain distinct. Direct initializers preserve whole assignment, list and nested-member bindings; conditional normalization supports assignments only. Conflict handling does not concatenate list initializers or recursively merge nested members.
 

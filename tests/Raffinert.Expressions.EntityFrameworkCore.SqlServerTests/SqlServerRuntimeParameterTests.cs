@@ -40,6 +40,19 @@ public class SqlServerRuntimeParameterTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task OrdinaryExpressionWithTwoParametersIsParameterized()
+    {
+        await using var fixture = await LocalDbFixture.CreateAsync();
+        System.Linq.Expressions.Expression<Func<SqlOrderRow, int, bool>> above = (order, limit) => order.Id > limit;
+        foreach (var limit in new[] { 1, 3 })
+        {
+            Assert.Equal(4 - limit, await fixture.Db.Orders.CountAsync(x => Expr.Invoke(above, x, limit)));
+            Assert.Equal(limit, Assert.Single(fixture.Commands.Executed.Last().Values));
+        }
+        Assert.Equal(1, fixture.QueryCompilations);
+    }
+
+    [Fact]
     public async Task CacheHitBindsCurrentValueWithoutStaleData()
     {
         await using var fixture = await LocalDbFixture.CreateAsync();

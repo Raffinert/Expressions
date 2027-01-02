@@ -1,5 +1,20 @@
 # Changelog
 
+## Raffinert.Expressions 2.8.0
+
+- Added `Expr.Invoke`, which calls an ordinary expression with one to four parameters inside another expression: `Expr.Invoke(exceedsLimit, customer, order)`. A rule that needs several values from a query no longer requires a class that carries them.
+- Added `ExpressionTransforms.Expand`, which replaces `Invoke` calls in an ordinary expression so that any LINQ provider can translate it.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.2.1
+
+- `UseRaffinertExpressions()` expands `Expr.Invoke` in ordinary query lambdas.
+- Updated the minimum Core dependency to 2.8.0.
+
+## Raffinert.Expressions.QuerySyntax 2.1.1
+
+- `AsRaffinertQuery()` expands `Expr.Invoke` in query syntax.
+- Updated the minimum Core dependency to 2.8.0.
+
 ## Raffinert.Expressions 2.7.0
 
 - Wrappers can be created inside an expression: `order.Lines.Any(cheap.Or(expensive))`, `Rules.PlacedAfter(cutoff).Invoke(order)`, or a conditional that picks a wrapper. Their arguments must not depend on a lambda parameter. Previously `Invoke` on such a target failed, and EF Core could not translate the operator call.
