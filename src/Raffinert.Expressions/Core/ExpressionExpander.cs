@@ -16,6 +16,17 @@ internal static class ExpressionExpander
         where TDelegate : Delegate
         => (Expression<TDelegate>)Expand((Expression)expression);
 
+    /// <summary>
+    /// Expands an expression that is only evaluated in memory. Calls of an expression known only at run time,
+    /// such as a parameter, stay: the compiled delegate makes them itself.
+    /// </summary>
+    public static Expression<TDelegate> ExpandForCompilation<TDelegate>(Expression<TDelegate> expression)
+        where TDelegate : Delegate
+    {
+        var stack = new HashSet<object>(ReferenceIdentityComparer.Instance);
+        return (Expression<TDelegate>)new Visitor(stack, keepRuntimeCalls: true).Visit(expression)!;
+    }
+
     internal static Expression Expand(Expression expression)
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
@@ -36,8 +47,12 @@ internal static class ExpressionExpander
         return (Expression<TDelegate>)new Visitor(stack).Visit(expression)!;
     }
 
-    private sealed class Visitor(HashSet<object> expansionStack) : ExpressionVisitor
+    private sealed class Visitor(HashSet<object> expansionStack, bool keepRuntimeCalls = false) : ExpressionVisitor
     {
+        private static readonly object Unresolved = new();
+        private readonly List<StaticCall> _staticCalls = [];
+        private bool _keepRuntimeCalls = keepRuntimeCalls;
+
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
             if (!IsInvocationMarker(node))
@@ -150,28 +165,35 @@ internal static class ExpressionExpander
             return Expression.Call(method, arguments);
         }
 
-        private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null) =>
-            WithCreatedWrapper(GetMarkerTargets(node), () => IsStaticMarker(node.Method)
+        private Expression ExpandMarker(MethodCallExpression node, Type? lambdaReturnType = null)
+        {
+            var targets = GetMarkerTargets(node);
+            if (_keepRuntimeCalls && !targets.All(SafeValueEvaluator.IsClosed))
+                return node.Update(Visit(node.Object), node.Arguments.Select(VisitDelegateOperand));
+
+            return WithCreatedWrapper(targets, () => IsStaticMarker(node.Method)
                 ? ExpandStaticMarker(node, lambdaReturnType)
                 : ExpandMarkerCore(node, lambdaReturnType));
+        }
 
         // Expr.Invoke(rule, x, y) calls an ordinary lambda that has no wrapper and no cache.
         private Expression ExpandStaticMarker(MethodCallExpression node, Type? lambdaReturnType)
         {
             var lambda = ResolveLambda(node.Arguments[0]);
             var arguments = new Dictionary<ParameterExpression, Expression>();
+            var calledArguments = new List<object>();
             for (var i = 0; i < lambda.Parameters.Count; i++)
             {
                 var parameter = lambda.Parameters[i];
-                var argument = Visit(node.Arguments[i + 1])!;
+                var argument = IsCallable(parameter.Type)
+                    ? ResolveCallableArgument(node.Arguments[i + 1], calledArguments)
+                    : Visit(node.Arguments[i + 1])!;
                 arguments.Add(parameter, argument.Type == parameter.Type
                     ? argument
                     : Expression.Convert(argument, parameter.Type));
             }
 
-            if (!expansionStack.Add(lambda))
-                throw new InvalidOperationException("Expression composition cycle detected: an expression passed to 'Expr.Invoke' calls itself.");
-
+            EnterStaticCall(new StaticCall(lambda, calledArguments));
             try
             {
                 // The arguments are substituted first because one of them can be an expression that the body calls.
@@ -179,8 +201,55 @@ internal static class ExpressionExpander
             }
             finally
             {
-                expansionStack.Remove(lambda);
+                _staticCalls.RemoveAt(_staticCalls.Count - 1);
             }
+        }
+
+        // An expression can take another one and call it, so meeting the same lambda again is a cycle
+        // only if it received the same expressions. Arguments that differ every time are limited by depth.
+        private void EnterStaticCall(StaticCall call)
+        {
+            var sameLambda = _staticCalls.Where(active => active.Lambda == call.Lambda).ToList();
+            if (sameLambda.Any(active => active.CalledArguments.SequenceEqual(call.CalledArguments, ReferenceIdentityComparer.Instance)))
+                throw new InvalidOperationException("Expression composition cycle detected: an expression passed to 'Expr.Invoke' calls itself.");
+
+            if (sameLambda.Count == MaxCreatedWrapperDepth)
+            {
+                throw new WrapperNestingException(
+                    $"An expression passed to 'Expr.Invoke' called itself more than {MaxCreatedWrapperDepth} times, each time with other expressions as arguments. " +
+                    "It probably refers to itself without an end.");
+            }
+
+            _staticCalls.Add(call);
+        }
+
+        private static bool IsCallable(Type type) =>
+            typeof(LambdaExpression).IsAssignableFrom(type) || typeof(IExpr).IsAssignableFrom(type);
+
+        // The value is resolved here, so that a factory runs once however often the argument is called.
+        // The body of a lambda written in place is expanded where it is called: only then are its arguments known.
+        private Expression ResolveCallableArgument(Expression argument, List<object> calledArguments)
+        {
+            if (argument is UnaryExpression { NodeType: ExpressionType.Quote } inline)
+            {
+                calledArguments.Add(inline.Operand);
+                return argument;
+            }
+
+            if (!SafeValueEvaluator.TryEvaluateClosed(argument, out var value) || value == null)
+            {
+                calledArguments.Add(Unresolved);
+                return Visit(argument)!;
+            }
+
+            calledArguments.Add(value);
+            return Expression.Constant(value, argument.Type);
+        }
+
+        private sealed class StaticCall(LambdaExpression lambda, IReadOnlyList<object> calledArguments)
+        {
+            public LambdaExpression Lambda { get; } = lambda;
+            public IReadOnlyList<object> CalledArguments { get; } = calledArguments;
         }
 
         private static LambdaExpression ResolveLambda(Expression target)
@@ -355,6 +424,9 @@ internal static class ExpressionExpander
                     $"Expression composition cycle detected while expanding '{expression.GetType().FullName}'.");
             }
 
+            // The result is cached by the wrapper and can reach a provider, so nothing may stay unexpanded.
+            var keepRuntimeCalls = _keepRuntimeCalls;
+            _keepRuntimeCalls = false;
             try
             {
                 var source = native is not null
@@ -371,6 +443,7 @@ internal static class ExpressionExpander
             }
             finally
             {
+                _keepRuntimeCalls = keepRuntimeCalls;
                 expansionStack.Remove(expression);
             }
         }

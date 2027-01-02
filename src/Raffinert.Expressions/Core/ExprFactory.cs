@@ -43,7 +43,7 @@ public static class Expr
     {
         if (expression == null) throw new ArgumentNullException(nameof(expression));
         return (TDelegate)Compiled.GetValue(
-            expression, static key => ExpressionExpander.Expand((Expression<TDelegate>)key).Compile());
+            expression, static key => ExpressionExpander.ExpandForCompilation((Expression<TDelegate>)key).Compile());
     }
 }
 

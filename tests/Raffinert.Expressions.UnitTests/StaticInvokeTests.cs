@@ -92,6 +92,79 @@ public class StaticInvokeTests
     }
 
     [Fact]
+    public void CallsOfRuntimeParametersWorkInMemory()
+    {
+        Expression<Func<int, int>> increment = value => value + 1;
+        Expression<Func<Expression<Func<int, int>>, int, int>> twice = (f, value) => Expr.Invoke(f, Expr.Invoke(f, value));
+        Expression<Func<Expression<Func<int, int>>, int, int>> four = (f, value) => Expr.Invoke(twice, f, Expr.Invoke(twice, f, value));
+        Expression<Func<Expr<int, int>, int, int>> wrapped = (rule, value) => rule.Invoke(value) * 2;
+        Expression<Func<Holder, int, int>> fromRow = (holder, value) => Expr.Invoke(holder.Rule, value);
+
+        Assert.Equal(7, Expr.Invoke(twice, increment, 5));
+        Assert.Equal(9, Expr.Invoke(four, increment, 5));
+        Assert.Equal(12, Expr.Invoke(wrapped, Expr.Create(increment), 5));
+        Assert.Equal(6, Expr.Invoke(fromRow, new Holder { Rule = increment }, 5));
+        Assert.Equal(5, Expr.Invoke(fromRow, new Holder(), 5));
+    }
+
+    [Fact]
+    public void TheSameCombinatorCanBeNested()
+    {
+        Expression<Func<Expression<Func<int, int>>, int, int>> apply = (f, x) => Expr.Invoke(f, x);
+        Expression<Func<int, int>> increment = x => x + 1;
+        Expression<Func<int, int>> nested = x => Expr.Invoke(apply, increment, x);
+        Expression<Func<int, int>> source = x => Expr.Invoke(apply, nested, x);
+        Expression<Func<int, int>> inPlace = x => Expr.Invoke(apply, y => Expr.Invoke(apply, increment, y), x);
+
+        Assert.Equal("x => (x + 1)", ExpressionTransforms.Expand(source).ToString());
+        Assert.Equal("x => (x + 1)", ExpressionTransforms.Expand(inPlace).ToString());
+        Assert.Equal(6, Expr.Invoke(source, 5));
+    }
+
+    [Fact]
+    public void ALambdaWrittenInPlaceCanTakeAnExpression()
+    {
+        Expression<Func<int, int>> increment = x => x + 1;
+        Expression<Func<Expression<Func<Expression<Func<int, int>>, int, int>>, int, int>> withIncrement =
+            (combine, x) => Expr.Invoke(combine, increment, x);
+        Expression<Func<int, int>> source = x => Expr.Invoke(withIncrement, (f, y) => Expr.Invoke(f, y) * 2, x);
+
+        Assert.Equal("x => ((x + 1) * 2)", ExpressionTransforms.Expand(source).ToString());
+        Assert.Equal(12, Expr.Invoke(source, 5));
+    }
+
+    [Fact]
+    public void AFactoryArgumentRunsOnce()
+    {
+        var factory = new Factory();
+        Expression<Func<Expression<Func<Order, int, bool>>, Order, bool>> both = (f, order) =>
+            Expr.Invoke(f, order, 1) && Expr.Invoke(f, order, 2);
+        Expression<Func<Order, bool>> source = order => Expr.Invoke(both, factory.Above(3), order);
+
+        ExpressionTransforms.Expand(source);
+
+        Assert.Equal(1, factory.Calls);
+    }
+
+    [Fact]
+    public void EndlessHigherOrderCallsAreExplained()
+    {
+        Assert.Contains("cycle", Assert.Throws<InvalidOperationException>(
+            () => ExpressionTransforms.Expand<Func<int, int>>(x => Expr.Invoke(SameArgument, Increment, x))).Message);
+        Assert.Contains("without an end", Assert.ThrowsAny<InvalidOperationException>(
+            () => ExpressionTransforms.Expand<Func<int, int>>(x => Expr.Invoke(NewArgument, Increment, x))).Message);
+    }
+
+    private static readonly Expression<Func<int, int>> Increment = x => x + 1;
+    private static readonly Expression<Func<Expression<Func<int, int>>, int, int>> SameArgument =
+        (f, x) => Expr.Invoke(SameArgument!, f, x);
+    private static readonly Expression<Func<Expression<Func<int, int>>, int, int>> NewArgument =
+        (f, x) => Expr.Invoke(NewArgument!, Copy(f), x);
+
+    private static Expression<Func<int, int>> Copy(Expression<Func<int, int>> f) =>
+        Expression.Lambda<Func<int, int>>(f.Body, f.Parameters);
+
+    [Fact]
     public void ALambdaWrittenInPlaceCanUseOuterParameters()
     {
         Expression<Func<Customer, int, bool>> source = (customer, extra) =>

@@ -33,6 +33,9 @@ internal static class SafeValueEvaluator
         }
     }
 
+    /// <summary>Whether nothing in the expression depends on a lambda parameter or a provider-specific node.</summary>
+    public static bool IsClosed(Expression expression) => ClosedExpressionChecker.IsClosed(expression);
+
     /// <summary>Names an expression for diagnostics without including captured values.</summary>
     public static string Describe(Expression expression) => StripConversions(expression) switch
     {
