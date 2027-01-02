@@ -35,6 +35,21 @@ public sealed class QuerySyntaxTests
     }
 
     [Fact]
+    public void QuerySyntaxExpandsOrdinaryExpressionsWithTwoParameters()
+    {
+        System.Linq.Expressions.Expression<Func<Product, Category, bool>> belongs = (product, category) => product.Category == category.Name;
+
+        var query =
+            from product in Products.AsQueryable().AsRaffinertQuery()
+            from category in Categories
+            where Expr.Invoke(belongs, product, category)
+            select product.Name + ":" + category.Label;
+
+        Assert.DoesNotContain("Invoke", query.Expression.ToString());
+        Assert.Equal(["Desk:Work", "Pen:Work", "Apple:Meal"], (IEnumerable<string>)query);
+    }
+
+    [Fact]
     public void QuerySyntaxExpandsLetMultipleFromAndContinuation()
     {
         var source = Products.AsQueryable();

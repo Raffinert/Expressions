@@ -4,16 +4,23 @@ using System.Runtime.CompilerServices;
 
 namespace Raffinert.Expressions;
 
-// Substitutes the argument of an invocation. A member read from an object created in the argument,
+// Substitutes the arguments of an invocation in one pass, so that they cannot affect one another. A member read from an object created in the argument,
 // as in rule.Invoke(new Input { Limit = x.Limit }), becomes the assigned value itself: Entity Framework 6
 // otherwise translates a Boolean member to a CASE expression.
-internal sealed class InvocationArgumentBinder(ParameterExpression parameter, Expression argument) : ExpressionVisitor
+internal sealed class InvocationArgumentBinder(
+    IReadOnlyDictionary<ParameterExpression, Expression> arguments) : ExpressionVisitor
 {
     protected override Expression VisitParameter(ParameterExpression node) =>
-        node == parameter ? argument : base.VisitParameter(node);
+        arguments.TryGetValue(node, out var argument) ? argument : base.VisitParameter(node);
 
-    protected override Expression VisitLambda<T>(Expression<T> node) =>
-        node.Parameters.Contains(parameter) ? node : base.VisitLambda(node);
+    protected override Expression VisitLambda<T>(Expression<T> node)
+    {
+        if (!node.Parameters.Any(arguments.ContainsKey)) return base.VisitLambda(node);
+
+        // A nested lambda that declares the same parameter object hides the outer one.
+        var visible = arguments.Where(pair => !node.Parameters.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+        return node.Update(new InvocationArgumentBinder(visible).Visit(node.Body)!, node.Parameters);
+    }
 
     protected override Expression VisitMember(MemberExpression node)
     {

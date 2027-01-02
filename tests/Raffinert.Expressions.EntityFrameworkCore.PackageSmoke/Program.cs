@@ -29,6 +29,10 @@ var details = await db.Rows.Select(detail).OrderBy(row => row.Id).ToArrayAsync()
 Check(details.Select(row => (row.Id, row.IsHighValue)).SequenceEqual(new[] { (101, false), (102, true) }),
     "Extend available through the adapter's Core dependency");
 
+Expression<Func<SmokeRow, int, bool>> above = (row, limit) => row.Value > limit;
+Check((await db.Rows.Where(row => Expr.Invoke(above, row, 1000)).Select(row => row.Id).ToArrayAsync()).SequenceEqual(new[] { 2 }),
+    "Expr.Invoke available through the adapter's Core dependency");
+
 Expression<Func<SmokeRow, SmokeSummaryRow>> nativeSummary = row => new SmokeSummaryRow { Id = row.Id };
 var nativeDetail = ExpressionTransforms.Extend(nativeSummary, row => new SmokeDetailRow
 {

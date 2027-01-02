@@ -4,14 +4,26 @@ namespace Raffinert.Expressions;
 
 /// <summary>Structural transformations for ordinary, strongly typed LINQ expression trees.</summary>
 /// <remarks>
-/// These methods take and return native expression trees without creating an Expr wrapper,
-/// expanding Raffinert invocation markers, or compiling delegates. Supply already-expanded
-/// inputs when composing expressions that contain such markers. The EditBindings builder also
+/// These methods take and return native expression trees without creating an Expr wrapper or
+/// compiling delegates. Only <see cref="Expand{TDelegate}"/> expands Raffinert invocation markers;
+/// apply it before the other methods if an input contains such markers. The EditBindings builder also
 /// accepts explicitly supplied IExpr values, which opt into expansion for those values only.
 /// The shape requirements and binding-conflict semantics are the same as the corresponding Expr operations.
 /// </remarks>
 public static class ExpressionTransforms
 {
+    /// <summary>
+    /// Replaces calls of other expressions, such as <c>Expr.Invoke(rule, x, y)</c> and <c>wrapper.Invoke(x)</c>,
+    /// with their bodies, so that any LINQ provider can translate the result.
+    /// </summary>
+    /// <remarks>Factory methods that create a called expression run once, during this call.</remarks>
+    public static Expression<TDelegate> Expand<TDelegate>(Expression<TDelegate> expression)
+        where TDelegate : Delegate
+    {
+        if (expression == null) throw new ArgumentNullException(nameof(expression));
+        return ExpressionExpander.Expand(expression);
+    }
+
     /// <summary>Combines two predicates using short-circuiting AND.</summary>
     public static Expression<Func<T, bool>> And<T>(
         Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)
