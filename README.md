@@ -213,6 +213,16 @@ var customers = await db.Customers
     .ToListAsync();
 ```
 
+A lambda written in place needs only its parameter type (since Core 2.9.0). This replaces hand-written parameter visitors in methods that bind one expression to the result of another:
+
+```csharp
+static Expression<Func<Order, TKey>> WithLocalDay<TKey>(
+    Expression<Func<Order, DateTime, TKey>> key,
+    Expression<Func<Order, DateTime>> localDay) =>
+    ExpressionTransforms.Expand((Order order) =>
+        Expr.Invoke(key, order, Expr.Invoke(localDay, order)));
+```
+
 Choose `Expr` when you do not want to think about expansion, or to evaluate an expression in memory with a cached delegate. You can switch at any point: `Expr<Order>.Create(isOpen)` wraps an ordinary expression (since Core 2.6.0, `Expr.Create(isOpen)` infers both types), and `GetExpandedExpression()` returns one.
 
 For optional filters, chain `AndIf`/`OrIf` on `Expr` or use `PredicateBuilder<T>`; both accept ordinary lambdas:

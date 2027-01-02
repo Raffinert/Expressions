@@ -1,5 +1,17 @@
 # Changelog
 
+## Raffinert.Expressions 2.9.0
+
+- `ExpressionTransforms.Expand` infers its types from a lambda written in place with one to four typed parameters: `Expand((Order order) => ...)` instead of `Expand<Func<Order, TKey>>(order => ...)`. Existing calls work as before.
+
+## Raffinert.Expressions.EntityFrameworkCore 2.2.2
+
+- Updated the minimum Core dependency to 2.9.0.
+
+## Raffinert.Expressions.QuerySyntax 2.1.2
+
+- Updated the minimum Core dependency to 2.9.0.
+
 ## Raffinert.Expressions 2.8.0
 
 - Added `Expr.Invoke`, which calls an ordinary expression with one to four parameters inside another expression: `Expr.Invoke(exceedsLimit, customer, order)`. A rule that needs several values from a query no longer requires a class that carries them.
