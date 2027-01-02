@@ -24,6 +24,29 @@ public static class ExpressionTransforms
         return ExpressionExpander.Expand(expression);
     }
 
+    // C# cannot infer a delegate type from a lambda written in place. These overloads let it infer
+    // the separate types, so that Expand((Order order) => ...) compiles.
+
+    /// <inheritdoc cref="Expand{TDelegate}" />
+    public static Expression<Func<T, TResult>> Expand<T, TResult>(
+        Expression<Func<T, TResult>> expression) =>
+        Expand<Func<T, TResult>>(expression);
+
+    /// <inheritdoc cref="Expand{TDelegate}" />
+    public static Expression<Func<T1, T2, TResult>> Expand<T1, T2, TResult>(
+        Expression<Func<T1, T2, TResult>> expression) =>
+        Expand<Func<T1, T2, TResult>>(expression);
+
+    /// <inheritdoc cref="Expand{TDelegate}" />
+    public static Expression<Func<T1, T2, T3, TResult>> Expand<T1, T2, T3, TResult>(
+        Expression<Func<T1, T2, T3, TResult>> expression) =>
+        Expand<Func<T1, T2, T3, TResult>>(expression);
+
+    /// <inheritdoc cref="Expand{TDelegate}" />
+    public static Expression<Func<T1, T2, T3, T4, TResult>> Expand<T1, T2, T3, T4, TResult>(
+        Expression<Func<T1, T2, T3, T4, TResult>> expression) =>
+        Expand<Func<T1, T2, T3, T4, TResult>>(expression);
+
     /// <summary>Combines two predicates using short-circuiting AND.</summary>
     public static Expression<Func<T, bool>> And<T>(
         Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)

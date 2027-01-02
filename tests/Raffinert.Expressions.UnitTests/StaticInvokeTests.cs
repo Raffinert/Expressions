@@ -228,6 +228,50 @@ public class StaticInvokeTests
     }
 
     [Fact]
+    public void ExpandInfersTheTypesOfALambdaWrittenInPlace()
+    {
+        Expression<Func<int, int, int>> subtract = (a, b) => a - b;
+
+        Expression<Func<int, int>> one = ExpressionTransforms.Expand((int a) => Expr.Invoke(subtract, a, 1));
+        Expression<Func<int, int, int>> two = ExpressionTransforms.Expand((int a, int b) => Expr.Invoke(subtract, b, a));
+        Expression<Func<int, int, int, int>> three =
+            ExpressionTransforms.Expand((int a, int b, int c) => Expr.Invoke(subtract, a, b) * c);
+        Expression<Func<int, int, int, int, int>> four =
+            ExpressionTransforms.Expand((int a, int b, int c, int d) => Expr.Invoke(subtract, a, b) * Expr.Invoke(subtract, c, d));
+
+        Assert.Equal("a => (a - 1)", one.ToString());
+        Assert.Equal("(a, b) => (b - a)", two.ToString());
+        Assert.Equal("(a, b, c) => ((a - b) * c)", three.ToString());
+        Assert.Equal("(a, b, c, d) => ((a - b) * (c - d))", four.ToString());
+    }
+
+    [Fact]
+    public void ExpandAcceptsEveryWayToNameTheTypes()
+    {
+        Expression<Func<Customer, Order, bool>> rule = (customer, order) => customer.Orders.Any(other => Expr.Invoke(Exceeds, customer, other) && other != order);
+
+        Assert.Equal(ExpressionTransforms.Expand(rule).ToString(), ExpressionTransforms.Expand<Func<Customer, Order, bool>>(rule).ToString());
+        Assert.Equal("order => order.Total", ExpressionTransforms.Expand<Order, int>(order => Expr.Invoke((Order x) => x.Total, order)).ToString());
+        Assert.Equal("order => order.Total", ExpressionTransforms.Expand<Func<Order, int>>(order => Expr.Invoke((Order x) => x.Total, order)).ToString());
+        Assert.Equal("order => order.Total", InGenericMethod((order, extra) => order.Total, _ => 1).ToString());
+        Assert.Throws<ArgumentNullException>(() => ExpressionTransforms.Expand<Order, int>(null!));
+    }
+
+    [Fact]
+    public void ExpandStillAcceptsCustomDelegatesAndLongerSignatures()
+    {
+        Expression<Converter<int, int>> custom = x => Expr.Invoke((int y) => y + 1, x);
+        Expression<Func<int, int, int, int, int, int>> five = (a, b, c, d, e) => Expr.Invoke((int y) => y + 1, e);
+
+        Assert.Equal("x => (x + 1)", ExpressionTransforms.Expand(custom).ToString());
+        Assert.Equal("(a, b, c, d, e) => (e + 1)", ExpressionTransforms.Expand(five).ToString());
+    }
+
+    private static Expression<Func<Order, TKey>> InGenericMethod<TKey>(
+        Expression<Func<Order, int, TKey>> key, Expression<Func<Order, int>> extra) =>
+        ExpressionTransforms.Expand((Order order) => Expr.Invoke(key, order, Expr.Invoke(extra, order)));
+
+    [Fact]
     public void ExpandKeepsAnExpressionWithoutCalls() => Assert.Same(Exceeds, ExpressionTransforms.Expand(Exceeds));
 
     private static Expression<Func<int, int, int>> Sum(int depth) =>
